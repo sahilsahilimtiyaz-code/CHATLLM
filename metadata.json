@@ -1,0 +1,6 @@
+{
+  "name": "PocketLLM — Offline Android Local AI",
+  "description": "Offline-first Android & desktop local GGUF AI chatbot with hardware-tiered Model Hub, Vulkan/OpenCL GPU acceleration studio, SQLite FTS5 persistence, and streaming reasoning chat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
