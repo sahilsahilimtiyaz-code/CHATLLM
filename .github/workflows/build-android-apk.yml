@@ -29,7 +29,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: "npm"
 
       - name: Install dependencies and build web UI
         run: |
@@ -44,10 +43,10 @@ jobs:
           mkdir -p android/app/src/main/assets/www
           cp -r dist/* android/app/src/main/assets/www/
 
-      - name: Fetch llama.cpp (b4810) for Android NDK CMake build
+      - name: Fetch llama.cpp (b4820) for Android NDK CMake build
         run: |
           if [ ! -f android/app/src/main/cpp/llama.cpp/CMakeLists.txt ]; then
-            git clone --branch b4810 --depth 1 https://github.com/ggml-org/llama.cpp.git android/app/src/main/cpp/llama.cpp
+            git clone --branch b4820 --depth 1 https://github.com/ggml-org/llama.cpp.git android/app/src/main/cpp/llama.cpp
           fi
 
       - name: Setup Java 17

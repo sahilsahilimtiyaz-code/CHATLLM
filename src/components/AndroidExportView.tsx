@@ -96,7 +96,7 @@ export const AndroidExportView: React.FC<AndroidExportViewProps> = ({
               <div className="font-semibold text-white">1. C++ NDK llama.cpp JNI</div>
               <div className="font-mono text-cyan-300">android/app/src/main/cpp/</div>
               <p className="text-slate-400 leading-relaxed">
-                <code>CMakeLists.txt</code> &amp; <code>llama_jni.cpp</code> compile <code>llama.cpp</code> (<code>b4810</code>) with Vulkan GPU shader offloading and ARM64 dotprod/fp16 SIMD.
+                <code>CMakeLists.txt</code> &amp; <code>llama_jni.cpp</code> compile <code>llama.cpp</code> (<code>b4820</code>) with Vulkan GPU shader offloading and ARM64 dotprod/fp16 SIMD.
               </p>
             </div>
             <div className="p-4 rounded-xl bg-[#090A0F] border border-white/[0.06] space-y-1.5">
