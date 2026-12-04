@@ -13,6 +13,7 @@ if(EXISTS "${LLAMA_CPP_DIR}/CMakeLists.txt")
     set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
     set(LLAMA_CURL OFF CACHE BOOL "" FORCE)
     set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+    set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 
     # Enable Vulkan GPU acceleration if glslc shader compiler is available in NDK
     find_program(GLSLC_EXECUTABLE glslc HINTS
