@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Copy, GitBranch, Smartphone, Terminal } from 'lucide-react';
+import { Check, Copy, GitBranch, KeyRound, Smartphone, Terminal } from 'lucide-react';
 import type { HardwareProfile } from '../types';
 
 interface AndroidExportViewProps {
@@ -14,6 +14,12 @@ interface AndroidExportViewProps {
   }) => Promise<void>;
 }
 
+const KEYSTORE_CMD = `# 1. Generate persistent signing key (alias: justwannaberich)
+bash android/generate-keystore.sh
+
+# 2. Encode keystore for GitHub Actions secret ANDROID_KEYSTORE_BASE64
+base64 -w 0 android/justwannaberich.jks`;
+
 const GITHUB_STEPS = `git init
 git add .
 git commit -m "Add PocketLLM Android + llama.cpp + GitHub Actions APK"
@@ -26,12 +32,23 @@ export const AndroidExportView: React.FC<AndroidExportViewProps> = ({
   onSimulateDeviceProfile,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [copiedSigning, setCopiedSigning] = useState(false);
 
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(GITHUB_STEPS);
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCopySigning = async () => {
+    try {
+      await navigator.clipboard.writeText(KEYSTORE_CMD);
+      setCopiedSigning(true);
+      setTimeout(() => setCopiedSigning(false), 1600);
     } catch {
       // ignore
     }
@@ -146,6 +163,45 @@ export const AndroidExportView: React.FC<AndroidExportViewProps> = ({
                 </button>
               );
             })}
+          </div>
+        </section>
+
+        {/* Persistent APK Signing (justwannaberich) */}
+        <section className="rounded-2xl studio-surface p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-sm font-semibold text-white flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-cyan-400" />
+              Persistent Update Signing (Key Alias: justwannaberich)
+            </h2>
+            <button
+              type="button"
+              onClick={handleCopySigning}
+              className="tap-press min-h-[38px] px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] text-xs text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              {copiedSigning ? (
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+              {copiedSigning ? 'Copied' : 'Copy Signing Setup'}
+            </button>
+          </div>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Gradle and GitHub Actions are configured to sign every Debug &amp; Release APK with your
+            persistent <code className="font-mono text-cyan-300">justwannaberich</code> keystore and
+            increment <code className="font-mono">versionCode</code> automatically on every build,
+            so future APK updates install cleanly over existing installs without an &ldquo;App not
+            installed&rdquo; conflict.
+          </p>
+          <pre className="p-4 rounded-xl bg-[var(--bg-inset)] border border-[var(--border-subtle)] text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed">
+            {KEYSTORE_CMD}
+          </pre>
+          <div className="text-xs text-slate-400 leading-relaxed">
+            Add 4 GitHub Repository Secrets (<strong>Settings &rarr; Secrets and variables &rarr; Actions</strong>):{' '}
+            <code>ANDROID_KEYSTORE_BASE64</code>, <code>ANDROID_KEYSTORE_PASSWORD</code>,{' '}
+            <code>ANDROID_KEY_ALIAS</code> (<code>justwannaberich</code>), and{' '}
+            <code>ANDROID_KEY_PASSWORD</code>. Keystore files are gitignored so your private key
+            never enters version control.
           </div>
         </section>
 

@@ -79,10 +79,39 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
+      - name: Configure persistent Android signing keystore (justwannaberich)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > android/justwannaberich.jks
+            chmod 600 android/justwannaberich.jks
+            echo "ANDROID_KEYSTORE_PATH=justwannaberich.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=${ANDROID_KEY_ALIAS:-justwannaberich}" >> "$GITHUB_ENV"
+            echo "Configured persistent signing keystore with alias '${ANDROID_KEY_ALIAS:-justwannaberich}'."
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 or ANDROID_KEYSTORE_PASSWORD secret is not configured. Using ephemeral debug keystore; configure GitHub Secrets so future APK updates install over existing versions."
+          fi
+
       - name: Build Debug & Release APKs
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
         run: |
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            export ANDROID_VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            export ANDROID_VERSION_NAME="1.0.${GITHUB_RUN_NUMBER:-1}"
+          fi
           gradle assembleDebug assembleRelease --no-daemon
+
+      - name: Clean up temporary signing keystore
+        if: always()
+        run: rm -f android/justwannaberich.jks
 
       - name: Prepare downloadable APK artifacts
         run: |

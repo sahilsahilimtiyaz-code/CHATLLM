@@ -36,6 +36,7 @@ import { BenchmarksView } from './components/BenchmarksView';
 import { AndroidExportView } from './components/AndroidExportView';
 import { SettingsView } from './components/SettingsView';
 import { ThemePickerModal } from './components/ThemePickerModal';
+import { AppLaunchSplash } from './components/AppLaunchSplash';
 import {
   applyThemeToDocument,
   loadStoredTheme,
@@ -74,8 +75,15 @@ export default function App() {
   const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [themePref, setThemePref] = useState<StoredThemePreference>(() => loadStoredTheme());
   const [activeView, setActiveView] = useState<ActiveView>('chat');
+  const [appReady, setAppReady] = useState(false);
+  const [showLaunchSplash, setShowLaunchSplash] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    return params.get('autostart') !== '1';
+  });
 
   const resolvedTheme = useMemo(() => resolveThemeTokens(themePref), [themePref]);
+  const handleSplashComplete = useCallback(() => setShowLaunchSplash(false), []);
 
   useEffect(() => {
     applyThemeToDocument(themePref);
@@ -225,6 +233,10 @@ export default function App() {
       } catch (err) {
         if (active) {
           setErrorBanner(err instanceof Error ? err.message : 'Failed to initialize PocketLLM');
+        }
+      } finally {
+        if (active) {
+          setAppReady(true);
         }
       }
     })();
@@ -685,7 +697,15 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="h-dvh w-full flex overflow-hidden studio-canvas text-[var(--text-primary)]">
+      <motion.div
+        animate={
+          showLaunchSplash
+            ? { scale: 0.985, opacity: 0.92 }
+            : { scale: 1, opacity: 1 }
+        }
+        transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+        className="h-dvh w-full flex overflow-hidden studio-canvas text-[var(--text-primary)]"
+      >
         <Sidebar
           open={sidebarOpen}
           activeView={activeView}
@@ -992,6 +1012,7 @@ export default function App() {
                     downloadedCount={downloadedModels.length}
                     onChangeTheme={setThemePref}
                     onOpenThemePicker={() => setThemePickerOpen(true)}
+                    onReplayLaunch={() => setShowLaunchSplash(true)}
                     onNavigate={(view) => setActiveView(view)}
                     onNotify={showToast}
                   />
@@ -1016,7 +1037,13 @@ export default function App() {
           onChangePreference={setThemePref}
           onClose={() => setThemePickerOpen(false)}
         />
-      </div>
+      </motion.div>
+
+      <AppLaunchSplash
+        visible={showLaunchSplash}
+        ready={appReady}
+        onComplete={handleSplashComplete}
+      />
     </MotionConfig>
   );
 }
