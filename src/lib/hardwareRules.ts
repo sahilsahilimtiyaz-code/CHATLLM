@@ -5,7 +5,9 @@ import type {
   HardwareProfile,
   InferenceParams,
   KvCacheType,
+  LoadedModelState,
   MemorySafetyLevel,
+  ModelCatalogItem,
   ModelTier,
   SamplingPresetKey,
 } from '../types';
@@ -387,3 +389,93 @@ export function formatEta(seconds: number): string {
   const secs = Math.ceil(seconds % 60);
   return `${mins}m ${secs}s`;
 }
+
+/**
+ * Checks whether a loaded model is truly initialized and ready for inference.
+ */
+export function isModelReady(loadedModel: LoadedModelState | null | undefined): boolean {
+  return Boolean(loadedModel && loadedModel.status === 'ready');
+}
+
+/**
+ * Resolves the most appropriate quantization tag for a catalog model.
+ */
+export function resolvePreferredQuant(model: ModelCatalogItem, selectedQuant?: string): string {
+  if (selectedQuant && model.quants.some((q) => q.quant === selectedQuant)) {
+    return selectedQuant;
+  }
+  if (model.downloadedQuant && model.quants.some((q) => q.quant === model.downloadedQuant)) {
+    return model.downloadedQuant;
+  }
+  return model.quants.find((q) => q.recommended)?.quant || model.quants[0]?.quant || 'Q4_K_M';
+}
+
+/**
+ * Separates downloaded (on-device) models from downloadable catalog models,
+ * keeping the currently loaded model first in the downloaded list.
+ */
+export function partitionCatalogModels(
+  models: ModelCatalogItem[],
+  activeModelId?: string | null
+): { downloaded: ModelCatalogItem[]; available: ModelCatalogItem[] } {
+  const downloaded: ModelCatalogItem[] = [];
+  const available: ModelCatalogItem[] = [];
+
+  for (const m of models) {
+    if (m.isDownloaded) {
+      downloaded.push(m);
+    } else {
+      available.push(m);
+    }
+  }
+
+  downloaded.sort((a, b) => {
+    if (activeModelId) {
+      if (a.id === activeModelId && b.id !== activeModelId) return -1;
+      if (b.id === activeModelId && a.id !== activeModelId) return 1;
+    }
+    return a.tier - b.tier;
+  });
+
+  return { downloaded, available };
+}
+
+/**
+ * Selects the safest on-device downloaded model to auto-load or suggest when chat
+ * starts with no model currently active in RAM.
+ */
+export function pickAutoLoadCandidate(
+  models: ModelCatalogItem[],
+  freeRamMb: number,
+  gpuSettings?: Pick<GpuPerformanceSettings, 'nCtx' | 'kvCacheType' | 'flashAttention'> | null
+): { model: ModelCatalogItem; quant: string; requiresOverride: boolean } | null {
+  const downloaded = models.filter((m) => m.isDownloaded);
+  if (downloaded.length === 0) return null;
+
+  const evaluated = downloaded.map((model) => {
+    const quant = resolvePreferredQuant(model);
+    const qObj = model.quants.find((q) => q.quant === quant) ?? model.quants[0];
+    const sizeMb = Math.round((qObj?.sizeBytes ?? 800 * 1024 * 1024) / (1024 * 1024));
+    const safety = evaluateMemorySafety(
+      sizeMb,
+      freeRamMb,
+      model.tier,
+      gpuSettings?.nCtx ?? 4096,
+      gpuSettings?.kvCacheType ?? 'Q8_0',
+      gpuSettings?.flashAttention ?? true
+    );
+    return { model, quant, safety };
+  });
+
+  const safePick =
+    evaluated.find((e) => e.safety.level === 'smooth') ??
+    evaluated.find((e) => e.safety.level === 'tight') ??
+    evaluated[0];
+
+  return {
+    model: safePick.model,
+    quant: safePick.quant,
+    requiresOverride: safePick.safety.requiresOverride,
+  };
+}
+

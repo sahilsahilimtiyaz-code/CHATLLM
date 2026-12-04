@@ -89,10 +89,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   type="button"
                   onClick={() => onTogglePin(conv.id, !conv.pinned)}
                   aria-label={conv.pinned ? `Unpin '${conv.title}'` : `Pin '${conv.title}'`}
-                  className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg transition-opacity cursor-pointer ${
+                  className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg transition-opacity cursor-pointer ${
                     conv.pinned
                       ? 'text-cyan-400 opacity-100'
-                      : 'text-slate-500 opacity-0 group-hover:opacity-100 hover:text-slate-200'
+                      : 'text-slate-400 opacity-75 lg:opacity-0 lg:group-hover:opacity-100 hover:text-slate-200'
                   }`}
                 >
                   <Pin className="w-3.5 h-3.5" />
@@ -101,7 +101,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   type="button"
                   onClick={() => onDeleteConversation(conv.id)}
                   aria-label={`Delete '${conv.title}'`}
-                  className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-slate-500 opacity-0 group-hover:opacity-100 hover:text-rose-400 transition-opacity cursor-pointer"
+                  className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-400 opacity-75 lg:opacity-0 lg:group-hover:opacity-100 hover:text-rose-400 transition-opacity cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -126,7 +126,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       <aside
         aria-label="Conversation history and workspace navigation"
-        className={`fixed inset-y-0 left-0 z-50 w-[280px] bg-[#0C0E15] border-r border-white/[0.08] flex flex-col transition-transform duration-200 ease-out lg:static lg:z-auto ${
+        className={`fixed inset-y-0 left-0 z-50 w-[min(86vw,288px)] bg-[#0C0E15] border-r border-white/[0.08] flex flex-col transition-transform duration-200 ease-out lg:static lg:z-auto ${
           open ? 'translate-x-0' : '-translate-x-full lg:hidden'
         }`}
       >
@@ -211,7 +211,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Bottom Hardware Memory Summary */}
         {hardware && (
-          <div className="p-3 border-t border-white/[0.06] bg-[#090A0F]/70 text-xs text-slate-400">
+          <div className="p-3 pb-safe border-t border-white/[0.06] bg-[#090A0F]/70 text-xs text-slate-400">
             <div className="flex items-center justify-between font-medium text-slate-300">
               <span className="truncate">{hardware.deviceModel}</span>
               <span className="font-mono tabular-nums text-slate-400 shrink-0">

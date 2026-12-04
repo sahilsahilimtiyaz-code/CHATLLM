@@ -22,10 +22,13 @@ html,
 body,
 #root {
   height: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
   background-color: #090A0F;
   color: #E6E9F2;
   font-family: var(--font-sans);
   letter-spacing: 0.01em;
+  -webkit-tap-highlight-color: transparent;
 }
 
 h1, h2, h3, h4, .font-display {
@@ -57,10 +60,19 @@ h1, h2, h3, h4, .font-display {
 
 /* Markdown & Code Block Typography */
 .markdown-body {
-  font-size: 0.95rem;
-  line-height: 1.65;
+  font-size: 0.9375rem;
+  line-height: 1.68;
   color: #E6E9F2;
+  overflow-wrap: anywhere;
   word-break: break-word;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.markdown-body pre {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .markdown-body p {
@@ -129,10 +141,14 @@ h1, h2, h3, h4, .font-display {
 }
 
 .markdown-body table {
+  display: block;
   width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border-collapse: collapse;
   margin: 0.85rem 0;
-  font-size: 0.86rem;
+  font-size: 0.85rem;
 }
 
 .markdown-body th,
@@ -191,14 +207,101 @@ input[type="range"] {
   accent-color: #06B6D4;
 }
 
-/* Safe area bottom padding for Android edge-to-edge */
+/* Safe area padding for Android edge-to-edge */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
 .pb-safe {
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
+}
+
+/* Smooth GPU-composited AI Reply & Thinking Animations */
+@keyframes replyEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.992);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes userBubbleEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes waveBar {
+  0%, 100% {
+    transform: scaleY(0.35);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes streamCaret {
+  0%, 49% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+  50%, 100% {
+    opacity: 0.25;
+    transform: scaleY(0.75);
+  }
+}
+
+@keyframes thinkingSweep {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(200%, 0, 0);
+  }
+}
+
+.animate-reply-enter {
+  animation: replyEnter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-user-enter {
+  animation: userBubbleEnter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.prefill-wave-bar {
+  transform-origin: bottom center;
+  animation: waveBar 920ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.stream-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  vertical-align: -0.15em;
+  margin-left: 3px;
+  border-radius: 999px;
+  background-color: #22d3ee;
+  animation: streamCaret 800ms ease-in-out infinite;
+}
+
+.thinking-sweep {
+  animation: thinkingSweep 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

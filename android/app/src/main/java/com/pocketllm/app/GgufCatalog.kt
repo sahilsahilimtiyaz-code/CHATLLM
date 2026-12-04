@@ -267,6 +267,31 @@ object GgufCatalog {
         return JSONArray(raw)
     }
 
+    private fun resolveFirstGgufFile(repoId: String, fallbackName: string): String {
+        return try {
+            val conn = (URL("https://huggingface.co/api/models/$repoId").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 2000
+                readTimeout = 2000
+                setRequestProperty("Accept", "application/json")
+            }
+            if (conn.responseCode != 200) return fallbackName
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val detail = JSONObject(body)
+            val siblings = detail.optJSONArray("siblings") ?: return fallbackName
+            val ggufs = mutableListOf<String>()
+            for (i in 0 until siblings.length()) {
+                val name = siblings.getJSONObject(i).optString("rfilename", "")
+                if (name.lowercase().endsWith(".gguf")) ggufs.add(name)
+            }
+            if (ggufs.isEmpty()) return fallbackName
+            ggufs.firstOrNull { it.contains("q4_k_m", ignoreCase = true) }
+                ?: ggufs.firstOrNull { it.contains("iq4_xs", ignoreCase = true) || it.contains("q5_k_m", ignoreCase = true) }
+                ?: ggufs.first()
+        } catch (_: Exception) {
+            fallbackName
+        }
+    }
+
     fun searchHuggingFace(query: String): JSONObject {
         val curated = getCuratedCatalog()
         val clean = query.trim().lowercase()
@@ -315,7 +340,10 @@ object GgufCatalog {
                     else -> 1
                 }
                 val sizeGb = when (tier) { 4 -> 8.3; 3 -> 4.5; 2 -> 2.1; else -> 0.9 }
-                val fileName = "${shortName.replace(Regex("[^a-zA-Z0-9._-]"), "-")}-Q4_K_M.gguf"
+                val fallbackName = "${shortName.replace(Regex("[^a-zA-Z0-9._-]"), "-")}-Q4_K_M.gguf"
+                val fileName = resolveFirstGgufFile(repoId, fallbackName)
+                val quantMatch = Regex("(IQ[2-4]_[A-Z]+|Q[2-8]_[0K]_[A-Z]|Q[48]_0|F16)", RegexOption.IGNORE_CASE).find(fileName)
+                val quantTag = quantMatch?.value?.uppercase(java.util.Locale.US) ?: "Q4_K_M"
                 matched.put(JSONObject().apply {
                     put("id", "hf-${repoId.lowercase().replace(Regex("[^a-z0-9]+"), "-")}")
                     put("name", shortName.replace(Regex("-GGUF$", RegexOption.IGNORE_CASE), ""))
@@ -337,8 +365,8 @@ object GgufCatalog {
                     put("capabilities", JSONArray().apply { put("Hugging Face GGUF") })
                     put("quants", JSONArray().apply {
                         put(JSONObject().apply {
-                            put("id", "hf-$repoId-q4_k_m")
-                            put("quant", "Q4_K_M")
+                            put("id", "hf-$repoId-${quantTag.lowercase()}")
+                            put("quant", quantTag)
                             put("filename", fileName)
                             put("sizeBytes", (sizeGb * 1024 * 1024 * 1024).toLong())
                             put("sizeGb", sizeGb)

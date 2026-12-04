@@ -17,9 +17,12 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 import java.io.File
@@ -117,7 +120,29 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        setContentView(webView)
+        val rootContainer = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#090A0F"))
+            addView(
+                webView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
+            )
+            view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+
+        setContentView(rootContainer)
+        ViewCompat.requestApplyInsets(rootContainer)
         val hasBundledIndex = try {
             assets.open("www/index.html").close()
             true
@@ -258,9 +283,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
-            LlamaNative.nativeAbort()
-            LlamaNative.nativeUnloadModel()
+        // TRIM_MEMORY_UI_HIDDEN (20) fires whenever switching apps or opening file picker;
+        // only evict resident GGUF weights on genuine critical memory pressure.
+        val isCriticalMemoryPressure =
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+                level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE
+        if (isCriticalMemoryPressure) {
+            nativeBridge.handleSystemTrimUnload()
             webView.post {
                 webView.evaluateJavascript(
                     "window.__onAndroidTrimMemory && window.__onAndroidTrimMemory($level);",

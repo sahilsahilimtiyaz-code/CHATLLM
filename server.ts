@@ -304,7 +304,7 @@ async function startServer() {
     res.setHeader('Connection', 'keep-alive');
 
     const abortController = new AbortController();
-    req.on('close', () => {
+    res.on('close', () => {
       if (!res.writableEnded) {
         abortController.abort();
       }

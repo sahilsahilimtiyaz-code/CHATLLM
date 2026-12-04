@@ -35,7 +35,7 @@ export const InferenceDrawer: React.FC<InferenceDrawerProps> = ({
       />
       <aside
         aria-label="Per-chat inference parameters"
-        className="fixed inset-y-0 right-0 z-50 w-[320px] sm:w-[350px] bg-[#0C0E15] border-l border-white/[0.08] flex flex-col lg:static lg:z-auto"
+        className="fixed inset-y-0 right-0 z-50 w-[min(92vw,350px)] bg-[#0C0E15] border-l border-white/[0.08] flex flex-col lg:static lg:z-auto"
       >
         <div className="px-4 h-14 flex items-center justify-between border-b border-white/[0.06] shrink-0">
           <h2 className="font-display text-sm font-semibold text-white">Inference Parameters</h2>
@@ -60,7 +60,7 @@ export const InferenceDrawer: React.FC<InferenceDrawerProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-5">
+        <div className="flex-1 overflow-y-auto p-4 pb-safe space-y-5">
           {/* System Prompt */}
           <div>
             <label

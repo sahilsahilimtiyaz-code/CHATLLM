@@ -377,7 +377,8 @@ class AndroidNativeBridge(
                 "models.downloadControl" -> {
                     downloadManager.controlDownload(
                         payload.getString("downloadId"),
-                        payload.getString("action")
+                        payload.getString("action"),
+                        modelLookup = { id -> findModelCatalogItem(id) }
                     )
                 }
 
@@ -861,6 +862,10 @@ class AndroidNativeBridge(
                     }
                 )
 
+                if (promptTokensActual == -1) {
+                    loadedModelRef.set(null)
+                    throw IllegalStateException("No GGUF model is loaded in memory. Load a downloaded model first.")
+                }
                 if (promptTokensActual < 0) {
                     throw IllegalStateException("llama.cpp generation failed with code $promptTokensActual")
                 }
@@ -986,9 +991,16 @@ class AndroidNativeBridge(
         return db.insertBenchmark(bench)
     }
 
+    fun handleSystemTrimUnload() {
+        LlamaNative.nativeAbort()
+        LlamaNative.nativeUnloadModel()
+        loadedModelRef.set(null)
+    }
+
     fun release() {
         LlamaNative.nativeAbort()
         LlamaNative.nativeUnloadModel()
+        loadedModelRef.set(null)
         scope.cancel()
     }
 }

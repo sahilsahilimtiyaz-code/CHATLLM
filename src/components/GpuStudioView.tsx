@@ -71,8 +71,8 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
   ];
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 bg-[#090A0F]">
-      <div className="max-w-4xl mx-auto space-y-6">
+    <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 sm:px-8 py-5 sm:py-6 pb-safe bg-[#090A0F]">
+      <div className="max-w-4xl mx-auto space-y-6 min-w-0">
         {/* Header + Auto-Optimize Switch */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -380,11 +380,15 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
           </div>
         </section>
 
-        <div className="flex items-center gap-2 text-xs text-slate-500">
-          <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          <span>Settings persist automatically to local SQLite3 storage.</span>
-          <Cpu className="w-4 h-4 ml-2 text-slate-500" />
-          <span>Changes take effect immediately on active & subsequent model loads.</span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500">
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>Settings persist automatically to local SQLite3 storage.</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Cpu className="w-4 h-4 text-slate-500 shrink-0" />
+            <span>Changes take effect immediately on active & subsequent model loads.</span>
+          </span>
         </div>
       </div>
     </div>

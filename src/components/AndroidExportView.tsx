@@ -68,8 +68,8 @@ export const AndroidExportView: React.FC<AndroidExportViewProps> = ({
   ];
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 bg-[#090A0F]">
-      <div className="max-w-5xl mx-auto space-y-6">
+    <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 sm:px-8 py-5 sm:py-6 pb-safe bg-[#090A0F]">
+      <div className="max-w-5xl mx-auto space-y-6 min-w-0">
         <div>
           <h1 className="font-display text-2xl font-semibold text-white tracking-tight">
             Standalone Android APK &amp; Native NDK Engine
@@ -92,23 +92,23 @@ export const AndroidExportView: React.FC<AndroidExportViewProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-            <div className="p-4 rounded-xl bg-[#090A0F] border border-white/[0.06] space-y-1.5">
+            <div className="p-4 rounded-xl bg-[#090A0F] border border-white/[0.06] space-y-1.5 min-w-0">
               <div className="font-semibold text-white">1. C++ NDK llama.cpp JNI</div>
-              <div className="font-mono text-cyan-300">android/app/src/main/cpp/</div>
+              <div className="font-mono text-cyan-300 break-all">android/app/src/main/cpp/</div>
               <p className="text-slate-400 leading-relaxed">
                 <code>CMakeLists.txt</code> &amp; <code>llama_jni.cpp</code> compile <code>llama.cpp</code> (<code>b4820</code>) with Vulkan GPU shader offloading and ARM64 dotprod/fp16 SIMD.
               </p>
             </div>
-            <div className="p-4 rounded-xl bg-[#090A0F] border border-white/[0.06] space-y-1.5">
+            <div className="p-4 rounded-xl bg-[#090A0F] border border-white/[0.06] space-y-1.5 min-w-0">
               <div className="font-semibold text-white">2. Kotlin Offline Runtime</div>
-              <div className="font-mono text-cyan-300">com/pocketllm/app/</div>
+              <div className="font-mono text-cyan-300 break-all">com/pocketllm/app/</div>
               <p className="text-slate-400 leading-relaxed">
                 <code>AndroidNativeBridge.kt</code>, <code>PocketSqliteHelper.kt</code> (FTS5), <code>GgufDownloadManager.kt</code> (HTTP Range + SHA-256), and SAF <code>.gguf</code> importer.
               </p>
             </div>
-            <div className="p-4 rounded-xl bg-[#090A0F] border border-white/[0.06] space-y-1.5">
+            <div className="p-4 rounded-xl bg-[#090A0F] border border-white/[0.06] space-y-1.5 min-w-0">
               <div className="font-semibold text-white">3. GitHub Actions APK CI</div>
-              <div className="font-mono text-cyan-300">.github/workflows/build-android-apk.yml</div>
+              <div className="font-mono text-cyan-300 break-all">.github/workflows/build-android-apk.yml</div>
               <p className="text-slate-400 leading-relaxed">
                 Bundles Vite into <code>assets/www</code>, fetches <code>llama.cpp</code>, compiles SDK 35 + NDK 26 APKs via Gradle, and uploads installable Debug &amp; Release APKs.
               </p>

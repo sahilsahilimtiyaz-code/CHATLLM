@@ -483,12 +483,44 @@ export const DEFAULT_PERSONAS: Omit<Persona, 'createdAt'>[] = [
   },
 ];
 
+const hfSearchCache = new Map<string, ModelCatalogItem>();
+
+export function getCachedHfModel(modelId: string): ModelCatalogItem | undefined {
+  return hfSearchCache.get(modelId);
+}
+
 interface HfRepoSummary {
   id: string;
   author?: string;
   downloads?: number;
   likes?: number;
   tags?: string[];
+  siblings?: Array<{ rfilename?: string }>;
+}
+
+async function resolveFirstGgufFile(repoId: string, fallbackName: string, headers: Record<string, string>): Promise<string> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1800);
+    const res = await fetch(`https://huggingface.co/api/models/${repoId}`, {
+      headers,
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) return fallbackName;
+    const detail = (await res.json()) as HfRepoSummary;
+    const ggufs = (detail.siblings ?? [])
+      .map((s) => s.rfilename ?? '')
+      .filter((name) => name.toLowerCase().endsWith('.gguf'));
+    if (ggufs.length === 0) return fallbackName;
+    return (
+      ggufs.find((n) => /q4_k_m/i.test(n)) ||
+      ggufs.find((n) => /q4_k_s|iq4_xs|q5_k_m/i.test(n)) ||
+      ggufs[0]
+    );
+  } catch {
+    return fallbackName;
+  }
 }
 
 export async function searchHuggingFaceGguf(
@@ -532,9 +564,10 @@ export async function searchHuggingFaceGguf(
     }
 
     const repos = (await res.json()) as HfRepoSummary[];
-    const mapped: ModelCatalogItem[] = repos
-      .filter((r) => typeof r.id === 'string' && r.id.includes('/'))
-      .map((repo) => {
+    const validRepos = repos.filter((r) => typeof r.id === 'string' && r.id.includes('/'));
+
+    const mapped: ModelCatalogItem[] = await Promise.all(
+      validRepos.map(async (repo) => {
         const shortName = repo.id.split('/')[1] ?? repo.id;
         const lower = shortName.toLowerCase();
         const is14b = /14b|13b|27b|32b/.test(lower);
@@ -543,9 +576,12 @@ export async function searchHuggingFaceGguf(
         const tier: 1 | 2 | 3 | 4 = is14b ? 4 : is7b ? 3 : is3b ? 2 : 1;
         const sizeGb = tier === 4 ? 8.3 : tier === 3 ? 4.5 : tier === 2 ? 2.1 : 0.9;
         const sizeBytes = Math.round(sizeGb * 1024 * 1024 * 1024);
-        const cleanFile = `${shortName.replace(/[^a-zA-Z0-9._-]/g, '-')}-Q4_K_M.gguf`;
+        const fallbackFile = `${shortName.replace(/[^a-zA-Z0-9._-]/g, '-')}-Q4_K_M.gguf`;
+        const cleanFile = await resolveFirstGgufFile(repo.id, fallbackFile, headers);
+        const quantMatch = cleanFile.match(/(IQ[2-4]_[A-Z]+|Q[2-8]_[0K]_[A-Z]|Q[48]_0|F16)/i);
+        const quantTag = quantMatch ? quantMatch[1].toUpperCase() : 'Q4_K_M';
 
-        return {
+        const item: ModelCatalogItem = {
           id: `hf-${repo.id.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
           name: shortName.replace(/-GGUF$/i, ''),
           repoId: repo.id,
@@ -568,8 +604,8 @@ export async function searchHuggingFaceGguf(
           capabilities: ['Hugging Face GGUF', 'Offline Quantized'],
           quants: [
             {
-              id: `hf-${repo.id}-q4_k_m`,
-              quant: 'Q4_K_M',
+              id: `hf-${repo.id}-${quantTag.toLowerCase()}`,
+              quant: quantTag,
               filename: cleanFile,
               sizeBytes,
               sizeGb,
@@ -580,7 +616,10 @@ export async function searchHuggingFaceGguf(
             },
           ],
         };
-      });
+        hfSearchCache.set(item.id, item);
+        return item;
+      })
+    );
 
     // Merge curated matches first without duplicates
     const seen = new Set(curatedMatches.map((m) => m.repoId.toLowerCase()));

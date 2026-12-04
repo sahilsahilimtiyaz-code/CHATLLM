@@ -17,7 +17,12 @@ import type {
 } from './types';
 import { api, isNativeAndroidRuntime } from './lib/api';
 import { getNativeAndroidTelemetry } from './lib/androidBridge';
-import { getSamplingPreset } from './lib/hardwareRules';
+import {
+  getSamplingPreset,
+  isModelReady,
+  pickAutoLoadCandidate,
+  resolvePreferredQuant,
+} from './lib/hardwareRules';
 import { TopBar } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
 import { ChatCanvas } from './components/ChatCanvas';
@@ -83,19 +88,25 @@ export default function App() {
   });
 
   const streamAbortRef = useRef<AbortController | null>(null);
+  const activeSearchQueryRef = useRef('');
+  const pendingMessageRef = useRef<{ text: string; attachments: MessageAttachment[] } | null>(null);
+  const [hasPendingMessage, setHasPendingMessage] = useState(false);
 
-  const refreshModelsAndHardware = useCallback(async () => {
+  const refreshModelsAndHardware = useCallback(async (preserveSearchResults = false) => {
     const [hw, modelData, gpu] = await Promise.all([
       api.getHardwareProfile(),
       api.getModels(),
       api.getGpuSettings(),
     ]);
     setHardware(hw);
-    setModels(modelData.models);
+    if (!preserveSearchResults || !activeSearchQueryRef.current.trim()) {
+      setModels(modelData.models);
+    }
     setDownloads(modelData.downloads);
     setLoadedModel(modelData.loadedModel);
     setGpuSettings(gpu);
     setLiveStats((prev) => ({ ...prev, deviceTempC: hw.batteryTempC }));
+    return modelData;
   }, []);
 
   const refreshConversations = useCallback(async (q?: string) => {
@@ -220,14 +231,14 @@ export default function App() {
     };
   }, [refreshModelsAndHardware]);
 
-  // Poll downloads while any transfer is active
+  // Poll downloads while any transfer is active (preserve active search results until done)
   const hasActiveDownloads = downloads.some(
     (d) => d.status === 'downloading' || d.status === 'verifying'
   );
   useEffect(() => {
     if (!hasActiveDownloads) return;
     const timer = setInterval(() => {
-      void refreshModelsAndHardware();
+      void refreshModelsAndHardware(true);
     }, 600);
     return () => clearInterval(timer);
   }, [hasActiveDownloads, refreshModelsAndHardware]);
@@ -388,6 +399,34 @@ export default function App() {
     }
   };
 
+  const handleLoadModel = async (
+    modelId: string,
+    quant: string,
+    overrideOom = false
+  ): Promise<boolean> => {
+    setErrorBanner(null);
+    try {
+      await api.loadModel(modelId, quant, overrideOom, (stageState) => {
+        setLoadedModel(stageState);
+      });
+      await refreshModelsAndHardware(Boolean(activeSearchQueryRef.current.trim()));
+      return true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load model.';
+      setErrorBanner(message);
+      await refreshModelsAndHardware(Boolean(activeSearchQueryRef.current.trim())).catch(() => {});
+      return false;
+    }
+  };
+
+  const handleLoadAndChat = async (modelId: string, quant: string, overrideOom = false) => {
+    const ok = await handleLoadModel(modelId, quant, overrideOom);
+    if (ok) {
+      setActiveView('chat');
+      if (window.innerWidth < 1024) setSidebarOpen(false);
+    }
+  };
+
   const handleSendMessage = async (text: string, attachments: MessageAttachment[]) => {
     let convId = activeConversationId;
     if (!convId) {
@@ -396,6 +435,31 @@ export default function App() {
       setConversations((prev) => [created, ...prev]);
       setActiveConversationId(convId);
     }
+
+    // If user downloaded a model but hasn't loaded it into RAM yet, auto-load a safe candidate
+    if (!isModelReady(loadedModel)) {
+      const candidate = pickAutoLoadCandidate(models, hardware?.freeRamMb ?? 4096, gpuSettings);
+      if (candidate && !candidate.requiresOverride) {
+        const loaded = await handleLoadModel(candidate.model.id, candidate.quant, false);
+        if (!loaded) {
+          pendingMessageRef.current = { text, attachments };
+          setHasPendingMessage(true);
+          return;
+        }
+      } else {
+        pendingMessageRef.current = { text, attachments };
+        setHasPendingMessage(true);
+        setErrorBanner(
+          candidate
+            ? `No GGUF model is loaded in RAM. Load ${candidate.model.name} (${candidate.quant}) below or choose a model from Model Hub.`
+            : 'No GGUF model is loaded or downloaded yet. Download or import a .gguf file in Model Hub.'
+        );
+        return;
+      }
+    }
+
+    pendingMessageRef.current = null;
+    setHasPendingMessage(false);
     const lastMessageId = messages.length > 0 ? messages[messages.length - 1].id : null;
     await runStream({
       conversationId: convId,
@@ -479,31 +543,52 @@ export default function App() {
     URL.revokeObjectURL(url);
   };
 
-  const handleLoadModel = async (modelId: string, quant: string, overrideOom = false) => {
-    setErrorBanner(null);
-    await api.loadModel(modelId, quant, overrideOom, (stageState) => {
-      setLoadedModel(stageState);
-    });
-    await refreshModelsAndHardware();
-  };
-
   const handleUnloadModel = async () => {
     await api.unloadModel();
     setLoadedModel(null);
-    await refreshModelsAndHardware();
+    await refreshModelsAndHardware(Boolean(activeSearchQueryRef.current.trim()));
   };
 
   const handleQuickLoadStarter = async () => {
-    const starter = downloadedModels[0];
-    if (!starter) {
+    const candidate = pickAutoLoadCandidate(models, hardware?.freeRamMb ?? 4096, gpuSettings);
+    if (!candidate) {
       setActiveView('models');
       return;
     }
-    const q = starter.downloadedQuant || starter.quants[0]?.quant || 'Q4_K_M';
-    await handleLoadModel(starter.id, q, false);
+    const ok = await handleLoadModel(candidate.model.id, candidate.quant, candidate.requiresOverride);
+    if (ok && pendingMessageRef.current) {
+      const pending = pendingMessageRef.current;
+      pendingMessageRef.current = null;
+      setHasPendingMessage(false);
+      await handleSendMessage(pending.text, pending.attachments);
+    }
+  };
+
+  const handleRetryWithModel = async (modelId: string, quant: string) => {
+    const ok = await handleLoadModel(modelId, quant, false);
+    if (ok && pendingMessageRef.current) {
+      const pending = pendingMessageRef.current;
+      pendingMessageRef.current = null;
+      setHasPendingMessage(false);
+      let convId = activeConversationId;
+      if (!convId) {
+        const created = await api.createConversation({ params });
+        convId = created.id;
+        setConversations((prev) => [created, ...prev]);
+        setActiveConversationId(convId);
+      }
+      const lastMessageId = messages.length > 0 ? messages[messages.length - 1].id : null;
+      await runStream({
+        conversationId: convId,
+        content: pending.text,
+        parentId: lastMessageId,
+        attachments: pending.attachments,
+      });
+    }
   };
 
   const handleSearchModels = async (query: string) => {
+    activeSearchQueryRef.current = query;
     const res = await api.searchHuggingFace(query);
     setHfSource(res.source);
     setHfWarning(res.warning);
@@ -555,13 +640,19 @@ export default function App() {
               streamingText={streamingText}
               isStreaming={isStreaming}
               loadedModel={loadedModel}
+              downloadedModels={downloadedModels}
               hardware={hardware}
               gpuSettings={gpuSettings}
               telemetry={telemetry}
               thermalWarning={thermalWarning}
               params={params}
               errorBanner={errorBanner}
-              onDismissError={() => setErrorBanner(null)}
+              hasPendingMessage={hasPendingMessage}
+              onDismissError={() => {
+                setErrorBanner(null);
+                pendingMessageRef.current = null;
+                setHasPendingMessage(false);
+              }}
               onSendMessage={handleSendMessage}
               onStopGeneration={handleStopGeneration}
               onRegenerate={handleRegenerate}
@@ -571,6 +662,10 @@ export default function App() {
               onSelectPreset={handleSelectPreset}
               onOpenModelHub={() => setActiveView('models')}
               onQuickLoadStarter={() => void handleQuickLoadStarter()}
+              onLoadDownloadedModel={async (id, quant) => {
+                await handleLoadModel(id, quant || resolvePreferredQuant(downloadedModels.find((m) => m.id === id) ?? downloadedModels[0]), false);
+              }}
+              onRetryWithModel={handleRetryWithModel}
             />
           )}
 
@@ -586,21 +681,24 @@ export default function App() {
               onSearchModels={(q) => void handleSearchModels(q)}
               onStartDownload={async (id, q, ov) => {
                 await api.startDownload(id, q, ov);
-                await refreshModelsAndHardware();
+                await refreshModelsAndHardware(Boolean(activeSearchQueryRef.current.trim()));
               }}
               onControlDownload={async (id, act) => {
                 await api.controlDownload(id, act);
-                await refreshModelsAndHardware();
+                await refreshModelsAndHardware(Boolean(activeSearchQueryRef.current.trim()));
               }}
-              onLoadModel={handleLoadModel}
+              onLoadModel={async (id, q, ov) => {
+                return handleLoadModel(id, q, ov);
+              }}
+              onLoadAndChat={handleLoadAndChat}
               onUnloadModel={handleUnloadModel}
               onDeleteModel={async (id) => {
                 await api.deleteDownloadedModel(id);
-                await refreshModelsAndHardware();
+                await refreshModelsAndHardware(Boolean(activeSearchQueryRef.current.trim()));
               }}
               onImportLocalGguf={async (payload) => {
                 await api.importLocalGguf(payload);
-                await refreshModelsAndHardware();
+                await refreshModelsAndHardware(Boolean(activeSearchQueryRef.current.trim()));
               }}
             />
           )}

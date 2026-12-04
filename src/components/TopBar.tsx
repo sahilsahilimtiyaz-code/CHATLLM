@@ -1,16 +1,16 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
+  Check,
   ChevronDown,
   Cpu,
+  HardDriveDownload,
   Menu,
   Power,
   SlidersHorizontal,
   Zap,
-  Check,
-  HardDriveDownload,
 } from 'lucide-react';
 import type { LoadedModelState, ModelCatalogItem } from '../types';
-import { formatMbToGb } from '../lib/hardwareRules';
+import { formatMbToGb, isModelReady, resolvePreferredQuant } from '../lib/hardwareRules';
 
 interface TopBarProps {
   loadedModel: LoadedModelState | null;
@@ -46,6 +46,7 @@ export const TopBar: React.FC<TopBarProps> = ({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
+  const modelReady = isModelReady(loadedModel);
   const isLoading = loadedModel?.status === 'loading';
 
   return (
@@ -73,16 +74,16 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={() => setSwitcherOpen((prev) => !prev)}
             aria-expanded={switcherOpen}
             aria-label="Switch active GGUF model"
-            className="min-h-[40px] flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#12151E] hover:bg-[#171B26] border border-white/[0.08] text-left transition-colors min-w-0 cursor-pointer"
+            className="min-h-[44px] flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#12151E] hover:bg-[#171B26] border border-white/[0.08] text-left transition-colors min-w-0 cursor-pointer"
           >
-            {loadedModel ? (
+            {modelReady && loadedModel ? (
               <>
                 <Zap
                   className={`w-3.5 h-3.5 shrink-0 ${
                     loadedModel.backend === 'cpu' ? 'text-amber-400' : 'text-emerald-400'
                   }`}
                 />
-                <span className="text-sm font-medium text-white truncate max-w-[150px] sm:max-w-[210px]">
+                <span className="text-xs sm:text-sm font-medium text-white truncate max-w-[130px] sm:max-w-[210px]">
                   {loadedModel.name}
                 </span>
                 <span className="hidden sm:inline-block text-xs font-mono text-slate-400 whitespace-nowrap shrink-0 tabular-nums">
@@ -90,10 +91,17 @@ export const TopBar: React.FC<TopBarProps> = ({
                   {loadedModel.backend.toUpperCase()}
                 </span>
               </>
+            ) : isLoading && loadedModel ? (
+              <>
+                <Cpu className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <span className="text-xs sm:text-sm font-medium text-cyan-300 truncate max-w-[150px] sm:max-w-[220px]">
+                  Loading {loadedModel.name}...
+                </span>
+              </>
             ) : (
               <>
                 <Cpu className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span className="text-sm font-medium text-slate-300 whitespace-nowrap">
+                <span className="text-xs sm:text-sm font-medium text-slate-300 whitespace-nowrap">
                   No Model Loaded
                 </span>
               </>
@@ -101,20 +109,20 @@ export const TopBar: React.FC<TopBarProps> = ({
             <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           </button>
 
-          {loadedModel && loadedModel.status === 'ready' && (
+          {modelReady && (
             <button
               type="button"
               onClick={onUnloadModel}
               title="Unload model and free RAM"
               aria-label="Unload active model and free RAM"
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-[#12151E] hover:bg-rose-500/15 border border-white/[0.08] hover:border-rose-500/30 text-slate-400 hover:text-rose-300 transition-colors shrink-0 cursor-pointer"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#12151E] hover:bg-rose-500/15 border border-white/[0.08] hover:border-rose-500/30 text-slate-400 hover:text-rose-300 transition-colors shrink-0 cursor-pointer"
             >
               <Power className="w-4 h-4" />
             </button>
           )}
 
           {switcherOpen && (
-            <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-[310px] sm:w-[350px] rounded-2xl bg-[#12151E] border border-white/[0.12] shadow-2xl p-2 z-50">
+            <div className="fixed inset-x-3 top-14 mt-1 sm:absolute sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:top-full sm:mt-2 sm:w-[360px] rounded-2xl bg-[#12151E] border border-white/[0.12] shadow-2xl p-2 z-50 animate-reply-enter">
               <div className="px-2.5 py-1.5 flex items-center justify-between text-xs text-slate-400 border-b border-white/[0.06]">
                 <span>Downloaded GGUF Models</span>
                 <span className="tabular-nums">{downloadedModels.length} ready</span>
@@ -127,17 +135,19 @@ export const TopBar: React.FC<TopBarProps> = ({
                   </p>
                 ) : (
                   downloadedModels.map((model) => {
-                    const quant = model.downloadedQuant || model.quants[0]?.quant || 'Q4_K_M';
-                    const isActive = loadedModel?.modelId === model.id;
+                    const quant = resolvePreferredQuant(model);
+                    const isActive = modelReady && loadedModel?.modelId === model.id;
                     return (
                       <button
                         key={model.id}
                         type="button"
                         onClick={() => {
                           setSwitcherOpen(false);
-                          onSelectModel(model.id, quant);
+                          if (!isActive) {
+                            onSelectModel(model.id, quant);
+                          }
                         }}
-                        className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer ${
+                        className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left transition-colors cursor-pointer ${
                           isActive
                             ? 'bg-cyan-500/15 text-white'
                             : 'hover:bg-white/[0.05] text-slate-200'
@@ -149,19 +159,35 @@ export const TopBar: React.FC<TopBarProps> = ({
                             Level {model.tier} · {model.parameters} · {quant}
                           </div>
                         </div>
-                        {isActive && <Check className="w-4 h-4 text-cyan-400 shrink-0" />}
+                        {isActive ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-cyan-300 shrink-0">
+                            <Check className="w-3.5 h-3.5" />
+                            Loaded
+                          </span>
+                        ) : (
+                          <span className="text-xs font-semibold text-cyan-300 shrink-0">
+                            Load
+                          </span>
+                        )}
                       </button>
                     );
                   })
                 )}
               </div>
 
-              {loadedModel && (
-                <div className="px-2.5 py-2 border-t border-white/[0.06] flex items-center justify-between text-xs text-slate-400 tabular-nums">
+              {modelReady && loadedModel && (
+                <div className="px-2.5 py-2 border-t border-white/[0.06] flex items-center justify-between gap-2 text-xs text-slate-400 tabular-nums">
                   <span>Active RAM: {formatMbToGb(loadedModel.ramFootprintMb)}</span>
-                  <span>
-                    {loadedModel.nGpuLayers}/{loadedModel.totalLayers} GPU layers
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSwitcherOpen(false);
+                      onUnloadModel();
+                    }}
+                    className="text-rose-300 hover:text-rose-200 font-medium cursor-pointer"
+                  >
+                    Unload model
+                  </button>
                 </div>
               )}
 
@@ -171,7 +197,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   setSwitcherOpen(false);
                   onOpenModelHub();
                 }}
-                className="mt-1 w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] text-xs font-medium text-cyan-300 transition-colors cursor-pointer"
+                className="mt-1 w-full min-h-[44px] flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] text-xs font-medium text-cyan-300 transition-colors cursor-pointer"
               >
                 <HardDriveDownload className="w-3.5 h-3.5" />
                 Browse Level 1–4 Model Hub

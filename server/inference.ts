@@ -19,6 +19,7 @@ import {
   validateGgufHeader,
 } from '../src/lib/hardwareRules';
 import { PocketDatabase } from './db';
+import { getCachedHfModel } from './catalog';
 import { adjustSimulatedThermalC, detectHardwareProfile } from './hardware';
 
 const ALLOWED_HF_HOSTS = new Set([
@@ -227,30 +228,36 @@ export class GGUFModelManager {
       { stage: 'Ready', progressPct: 100, delayMs: 90 },
     ];
 
-    for (const s of stages) {
-      const nextState: LoadedModelState = {
-        modelId: model.id,
-        name: model.name,
-        tier: model.tier,
-        quant: quantObj.quant,
-        parameters: model.parameters,
-        backend: gpu.backend,
-        nGpuLayers,
-        totalLayers: model.layerCount,
-        contextLength: gpu.nCtx,
-        ramFootprintMb: est.totalMb,
-        supportsReasoning: model.supportsReasoning,
-        status: s.progressPct === 100 ? 'ready' : 'loading',
-        stage: s.stage,
-        progressPct: s.progressPct,
-        localPath: resolvedPath,
-      };
-      this.loadedModel = nextState;
-      onStage(nextState);
-      await new Promise((r) => setTimeout(r, s.delayMs));
-    }
+    const previousLoaded = this.loadedModel;
+    try {
+      for (const s of stages) {
+        const nextState: LoadedModelState = {
+          modelId: model.id,
+          name: model.name,
+          tier: model.tier,
+          quant: quantObj.quant,
+          parameters: model.parameters,
+          backend: gpu.backend,
+          nGpuLayers,
+          totalLayers: model.layerCount,
+          contextLength: gpu.nCtx,
+          ramFootprintMb: est.totalMb,
+          supportsReasoning: model.supportsReasoning,
+          status: s.progressPct === 100 ? 'ready' : 'loading',
+          stage: s.stage,
+          progressPct: s.progressPct,
+          localPath: resolvedPath,
+        };
+        this.loadedModel = nextState;
+        onStage(nextState);
+        await new Promise((r) => setTimeout(r, s.delayMs));
+      }
 
-    return this.loadedModel!;
+      return this.loadedModel!;
+    } catch (err) {
+      this.loadedModel = previousLoaded && previousLoaded.status === 'ready' ? previousLoaded : null;
+      throw err;
+    }
   }
 
   unloadModel(): { freedMb: number } {
@@ -265,7 +272,7 @@ export class GGUFModelManager {
   // Resumable GGUF Downloader
   startDownload(modelId: string, quant: string, overrideOom = false): DownloadTask {
     const catalog = this.db.getMergedCatalog();
-    const model = catalog.find((m) => m.id === modelId);
+    const model = catalog.find((m) => m.id === modelId) ?? getCachedHfModel(modelId);
     if (!model) {
       throw new Error(`Model "${modelId}" not found.`);
     }
@@ -347,7 +354,9 @@ export class GGUFModelManager {
     }
 
     // Resume
-    const model = this.db.getMergedCatalog().find((m) => m.id === current.modelId);
+    const model =
+      this.db.getMergedCatalog().find((m) => m.id === current.modelId) ??
+      getCachedHfModel(current.modelId);
     if (!model) throw new Error('Model manifest missing for resume.');
     const quantObj = model.quants.find((q) => q.quant === current.quant) ?? model.quants[0];
     const resumed: DownloadTask = { ...current, status: 'downloading', error: undefined };

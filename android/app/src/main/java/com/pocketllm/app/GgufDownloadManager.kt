@@ -51,7 +51,11 @@ class GgufDownloadManager(
         return task
     }
 
-    fun controlDownload(downloadId: String, action: String): JSONObject {
+    fun controlDownload(
+        downloadId: String,
+        action: String,
+        modelLookup: ((String) -> JSONObject?)? = null
+    ): JSONObject {
         val list = db.listDownloads()
         var current: JSONObject? = null
         for (i in 0 until list.length()) {
@@ -82,14 +86,22 @@ class GgufDownloadManager(
                 db.upsertDownload(task)
             }
             "resume" -> {
-                val curated = GgufCatalog.getCuratedCatalog()
-                var matchedModel: JSONObject? = null
+                var matchedModel: JSONObject? = modelLookup?.invoke(task.getString("modelId"))
                 var matchedQuant: JSONObject? = null
-                for (i in 0 until curated.length()) {
-                    val m = curated.getJSONObject(i)
-                    if (m.getString("id") == task.getString("modelId")) {
-                        matchedModel = m
-                        val qs = m.getJSONArray("quants")
+                if (matchedModel == null) {
+                    val curated = GgufCatalog.getCuratedCatalog()
+                    for (i in 0 until curated.length()) {
+                        val m = curated.getJSONObject(i)
+                        if (m.getString("id") == task.getString("modelId")) {
+                            matchedModel = m
+                            break
+                        }
+                    }
+                }
+                if (matchedModel != null) {
+                    val qs = matchedModel.getJSONArray("quants")
+                    if (qs.length() > 0) {
+                        matchedQuant = qs.getJSONObject(0)
                         for (j in 0 until qs.length()) {
                             val q = qs.getJSONObject(j)
                             if (q.getString("quant") == task.getString("quant")) {
@@ -97,7 +109,6 @@ class GgufDownloadManager(
                                 break
                             }
                         }
-                        break
                     }
                 }
                 if (matchedModel != null && matchedQuant != null) {
