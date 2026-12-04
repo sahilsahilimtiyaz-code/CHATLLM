@@ -6,6 +6,7 @@ import {
   Cpu,
   HardDriveDownload,
   Menu,
+  Palette,
   Power,
   SlidersHorizontal,
   Zap,
@@ -16,8 +17,10 @@ import { formatMbToGb, isModelReady, resolvePreferredQuant } from '../lib/hardwa
 interface TopBarProps {
   loadedModel: LoadedModelState | null;
   downloadedModels: ModelCatalogItem[];
+  activeThemeName: string;
   onToggleSidebar: () => void;
   onToggleRightDrawer: () => void;
+  onOpenThemePicker: () => void;
   onOpenModelHub: () => void;
   onSelectModel: (modelId: string, quant: string) => void;
   onUnloadModel: () => void;
@@ -27,8 +30,10 @@ interface TopBarProps {
 export const TopBar: React.FC<TopBarProps> = ({
   loadedModel,
   downloadedModels,
+  activeThemeName,
   onToggleSidebar,
   onToggleRightDrawer,
+  onOpenThemePicker,
   onOpenModelHub,
   onSelectModel,
   onUnloadModel,
@@ -60,7 +65,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const isLoading = loadedModel?.status === 'loading';
 
   return (
-    <header className="sticky top-0 z-30 shrink-0 bg-[#07080D]/85 backdrop-blur-xl border-b border-white/[0.07]">
+    <header className="sticky top-0 z-30 shrink-0 studio-chrome-glass backdrop-blur-xl border-b border-[var(--border-subtle)]">
       <div className="flex items-center justify-between gap-2 px-2.5 sm:px-5 h-[52px] sm:h-14">
         {/* Left: Navigation Drawer Toggle + Precision Emblem */}
         <div className="flex items-center gap-2 shrink-0">
@@ -73,19 +78,13 @@ export const TopBar: React.FC<TopBarProps> = ({
             <Menu className="w-5 h-5" />
           </button>
 
-          <div className="hidden sm:flex items-center gap-2 select-none">
-            <span
-              className="w-6 h-6 rounded-lg bg-[#10131C] border border-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] flex items-center justify-center shrink-0"
-              aria-hidden="true"
-            >
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
-                <path
-                  d="M8 1.5L13.6 4.75V11.25L8 14.5L2.4 11.25V4.75L8 1.5Z"
-                  stroke="#22D3EE"
-                  strokeWidth="1.5"
-                />
-                <circle cx="8" cy="8" r="2.1" fill="#22D3EE" />
-              </svg>
+          <div className="hidden sm:flex items-center gap-2.5 select-none">
+            <span className="w-7 h-7 rounded-lg overflow-hidden bg-[var(--bg-canvas)] border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] flex items-center justify-center shrink-0">
+              <img
+                src="/assets/aistudio/1796384405765_4ee70815.png"
+                alt="PocketLLM logo"
+                className="w-full h-full object-cover scale-[1.08]"
+              />
             </span>
             <span className="font-display text-[15px] font-semibold tracking-tight text-white whitespace-nowrap">
               PocketLLM
@@ -102,8 +101,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             aria-label="Switch active GGUF model"
             className={`tap-press min-h-[44px] flex items-center gap-2 px-3 py-1.5 rounded-xl border text-left min-w-0 cursor-pointer transition-colors ${
               switcherOpen
-                ? 'bg-[#161B28] border-cyan-500/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-                : 'bg-[#10131C]/95 hover:bg-[#151A26] border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]'
+                ? 'bg-[var(--bg-elevated)] border-cyan-500/35 shadow-[inset_0_1px_0_var(--specular-edge)]'
+                : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] border-[var(--border-default)] shadow-[inset_0_1px_0_var(--specular-edge)]'
             }`}
           >
             {modelReady && loadedModel ? (
@@ -149,7 +148,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               onClick={onUnloadModel}
               title="Unload model and free RAM"
               aria-label="Unload active model and free RAM"
-              className="tap-press min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#10131C] hover:bg-rose-500/15 border border-white/[0.08] hover:border-rose-500/35 text-slate-400 hover:text-rose-300 shrink-0 cursor-pointer"
+              className="tap-press min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[var(--bg-surface)] hover:bg-rose-500/15 border border-[var(--border-default)] hover:border-rose-500/35 text-slate-400 hover:text-rose-300 shrink-0 cursor-pointer"
             >
               <Power className="w-4 h-4" />
             </button>
@@ -162,7 +161,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -5, scale: 0.98 }}
                 transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                className="fixed inset-x-3 top-[56px] sm:absolute sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:top-full sm:mt-2 sm:w-[370px] rounded-2xl bg-[#10131C] border border-white/[0.12] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.07)] p-2 z-50"
+                className="fixed inset-x-3 top-[56px] sm:absolute sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:top-full sm:mt-2 sm:w-[370px] rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-strong)] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.7),inset_0_1px_0_var(--specular-edge)] p-2 z-50"
               >
                 <div className="px-2.5 py-2 flex items-center justify-between text-xs text-slate-400 border-b border-white/[0.06]">
                   <span className="font-medium text-slate-300">Downloaded GGUF Models</span>
@@ -252,8 +251,17 @@ export const TopBar: React.FC<TopBarProps> = ({
           </AnimatePresence>
         </div>
 
-        {/* Right: Inference Parameters Sheet Toggle */}
-        <div className="flex items-center shrink-0">
+        {/* Right: Theme Studio + Inference Parameters Sheet Toggle */}
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenThemePicker}
+            title={`Theme: ${activeThemeName}`}
+            aria-label="Open Theme Studio"
+            className="tap-press min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-white/[0.06] border border-transparent cursor-pointer"
+          >
+            <Palette className="w-[19px] h-[19px]" />
+          </button>
           <button
             type="button"
             onClick={onToggleRightDrawer}
@@ -278,7 +286,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="overflow-hidden border-t border-white/[0.06] bg-[#0B0D14]/95"
+            className="overflow-hidden border-t border-[var(--border-subtle)] bg-[var(--bg-chrome)]"
           >
             <div className="px-4 py-1.5 flex items-center gap-3 text-xs">
               <div className="flex-1 h-1.5 bg-white/[0.07] rounded-full overflow-hidden">

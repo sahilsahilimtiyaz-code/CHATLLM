@@ -382,7 +382,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
               role="dialog"
               aria-modal="true"
               aria-labelledby="oom-dialog-title"
-              className="rounded-2xl bg-[#161A26] border border-rose-500/40 shadow-2xl p-4 sm:p-5 space-y-3"
+              className="rounded-2xl bg-[var(--bg-elevated)] border border-rose-500/40 shadow-2xl p-4 sm:p-5 space-y-3"
             >
               <div className="flex items-start gap-3">
                 <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
@@ -515,7 +515,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                             <button
                               type="button"
                               onClick={onOpenChat}
-                              className="tap-press min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#05080D] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                              className="tap-press min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[var(--accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <MessageSquare className="w-3.5 h-3.5" />
                               Open Chat
@@ -544,7 +544,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                               type="button"
                               disabled={isThisLoading}
                               onClick={() => void triggerLoad(model.id, model.name, quant, false, true)}
-                              className="tap-press min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#05080D] text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                              className="tap-press min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[var(--accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                             >
                               <span>Load &amp; Chat</span>
                               <ArrowRight className="w-3.5 h-3.5" />
@@ -656,7 +656,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                                 onClick={() =>
                                   void triggerLoad(dl.modelId, dl.modelName, dl.quant, false, true)
                                 }
-                                className="tap-press min-h-[40px] px-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#05080D] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                className="tap-press min-h-[40px] px-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[var(--accent-fg)] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                               >
                                 Load &amp; Chat
                               </button>
@@ -705,8 +705,8 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                   onClick={() => setSelectedTier(tab.id)}
                   className={`tap-press relative min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'text-[#05080D] font-semibold'
-                      : 'text-slate-300 hover:text-white bg-[#10131C] border border-white/[0.075]'
+                      ? 'text-[var(--accent-fg)] font-semibold'
+                      : 'text-slate-300 hover:text-white bg-[var(--bg-surface)] border border-[var(--border-subtle)]'
                   }`}
                 >
                   {active && (
@@ -743,7 +743,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                   if (!e.target.value) onSearchModels('');
                 }}
                 placeholder="Search Hugging Face GGUF..."
-                className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-[#10131C] border border-white/[0.08] focus:border-cyan-500/60 focus:outline-none text-xs text-white placeholder:text-slate-500 transition-colors"
+                className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-default)] focus:border-cyan-500/60 focus:outline-none text-xs text-white placeholder:text-slate-500 transition-colors"
               />
             </div>
             <button
@@ -769,7 +769,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
             <button
               type="button"
               onClick={handleResetFilters}
-              className="tap-press min-h-[40px] px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#05080D] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="tap-press min-h-[40px] px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[var(--accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Reset Filters
@@ -837,7 +837,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                           onChange={(e) =>
                             setSelectedQuants((prev) => ({ ...prev, [model.id]: e.target.value }))
                           }
-                          className="min-h-[40px] max-w-full px-2.5 rounded-xl bg-[#07080D] border border-white/[0.1] text-xs font-mono text-white"
+                          className="min-h-[40px] max-w-full px-2.5 rounded-xl bg-[var(--bg-inset)] border border-[var(--border-default)] text-xs font-mono text-white"
                         >
                           {model.quants.map((q) => (
                             <option key={q.id} value={q.quant}>
@@ -903,7 +903,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                               <button
                                 type="button"
                                 onClick={onOpenChat}
-                                className="tap-press min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#05080D] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                                className="tap-press min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[var(--accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                               >
                                 Open Chat
                               </button>
@@ -927,7 +927,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                                 onClick={() =>
                                   void triggerLoad(model.id, model.name, quantObj.quant, false, true)
                                 }
-                                className="tap-press min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#05080D] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                                className="tap-press min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[var(--accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                               >
                                 Load &amp; Chat
                               </button>
@@ -944,7 +944,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                           type="button"
                           disabled={Boolean(dlTask)}
                           onClick={() => void triggerDownload(model, quantObj.quant)}
-                          className="tap-press min-h-[44px] px-4 py-2 rounded-xl bg-white/[0.08] hover:bg-cyan-400 hover:text-[#05080D] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          className="tap-press min-h-[44px] px-4 py-2 rounded-xl bg-white/[0.08] hover:bg-cyan-400 hover:text-[var(--accent-fg)] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Download className="w-3.5 h-3.5" />
                           {dlTask ? 'Downloading...' : 'Download GGUF'}

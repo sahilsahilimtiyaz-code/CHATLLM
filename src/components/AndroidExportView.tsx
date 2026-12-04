@@ -139,7 +139,7 @@ export const AndroidExportView: React.FC<AndroidExportViewProps> = ({
                   className={`tap-press min-h-[42px] px-4 py-2 rounded-xl border text-xs font-medium cursor-pointer ${
                     active
                       ? 'bg-cyan-500/16 border-cyan-500/40 text-cyan-200 font-semibold'
-                      : 'bg-[#0A0C12] hover:bg-white/[0.06] border-white/[0.08] text-slate-200'
+                      : 'bg-[var(--bg-inset)] hover:bg-white/[0.06] border-[var(--border-default)] text-slate-200'
                   }`}
                 >
                   {preset.label}
@@ -169,7 +169,7 @@ export const AndroidExportView: React.FC<AndroidExportViewProps> = ({
               {copied ? 'Copied' : 'Copy Commands'}
             </button>
           </div>
-          <pre className="p-4 rounded-xl bg-[#0A0C12] border border-white/[0.07] text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed">
+          <pre className="p-4 rounded-xl bg-[var(--bg-inset)] border border-[var(--border-subtle)] text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed">
             {GITHUB_STEPS}
           </pre>
           <div className="flex items-start gap-2 text-xs text-slate-400">

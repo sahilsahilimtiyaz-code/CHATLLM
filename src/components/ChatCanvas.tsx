@@ -96,23 +96,25 @@ const STARTER_PROMPTS = [
   },
 ];
 
-const AssistantEmblem: React.FC<{ active?: boolean }> = ({ active = false }) => (
+const AssistantEmblem: React.FC<{ active?: boolean; size?: 'sm' | 'md' }> = ({
+  active = false,
+  size = 'sm',
+}) => (
   <span
-    className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
+    className={`${
+      size === 'md' ? 'w-9 h-9 rounded-xl' : 'w-6 h-6 rounded-lg'
+    } overflow-hidden border flex items-center justify-center shrink-0 bg-[var(--bg-canvas)] transition-all ${
       active
-        ? 'bg-cyan-500/12 border-cyan-500/35 shadow-[0_0_12px_-3px_rgba(34,211,238,0.45)]'
-        : 'bg-[#10131C] border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+        ? 'border-cyan-400/45 shadow-[0_0_14px_-3px_rgba(var(--accent-rgb),0.5)]'
+        : 'border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
     }`}
     aria-hidden="true"
   >
-    <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
-      <path
-        d="M8 1.5L13.6 4.75V11.25L8 14.5L2.4 11.25V4.75L8 1.5Z"
-        stroke={active ? '#22D3EE' : '#94A3B8'}
-        strokeWidth="1.5"
-      />
-      <circle cx="8" cy="8" r="2" fill={active ? '#22D3EE' : '#94A3B8'} />
-    </svg>
+    <img
+      src="/assets/aistudio/1796384405765_4ee70815.png"
+      alt=""
+      className="w-full h-full object-cover scale-[1.08]"
+    />
   </span>
 );
 
@@ -174,7 +176,7 @@ const ChatMessageItem = memo<ChatMessageItemProps>(
           transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
           className="flex flex-col items-end gap-1.5"
         >
-          <div className="w-full max-w-[88%] sm:max-w-[76%] rounded-2xl rounded-tr-md bg-[#161B28] border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] px-4 py-3 text-sm text-slate-100">
+          <div className="w-full max-w-[88%] sm:max-w-[76%] rounded-2xl rounded-tr-md bg-[var(--bg-elevated)] border border-[var(--border-default)] shadow-[inset_0_1px_0_var(--specular-edge)] px-4 py-3 text-sm text-slate-100">
             {isEditing ? (
               <div className="space-y-2.5">
                 <label htmlFor={`edit-${msg.id}`} className="sr-only">
@@ -185,7 +187,7 @@ const ChatMessageItem = memo<ChatMessageItemProps>(
                   value={editDraft}
                   onChange={(e) => onEditDraftChange(e.target.value)}
                   rows={3}
-                  className="w-full rounded-xl bg-[#07080D] border border-white/[0.12] p-2.5 text-sm text-white focus:outline-none focus:border-cyan-500/60"
+                  className="w-full rounded-xl bg-[var(--bg-inset)] border border-[var(--border-default)] p-2.5 text-sm text-white focus:outline-none focus:border-cyan-500/60"
                 />
                 <div className="flex items-center justify-end gap-2">
                   <button
@@ -202,7 +204,7 @@ const ChatMessageItem = memo<ChatMessageItemProps>(
                         onCommitEdit(msg.id, editDraft.trim(), msg.attachments);
                       }
                     }}
-                    className="tap-press min-h-[36px] px-3.5 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#05080D] text-xs font-semibold cursor-pointer"
+                    className="tap-press min-h-[36px] px-3.5 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[var(--accent-fg)] text-xs font-semibold cursor-pointer"
                   >
                     Save &amp; Branch
                   </button>
@@ -696,7 +698,7 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
                       type="button"
                       disabled={Boolean(loadingTargetId) || modelLoading}
                       onClick={() => void triggerInlineLoad(quickCandidate.model)}
-                      className="tap-press min-h-[36px] px-3 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#05080D] text-xs font-semibold whitespace-nowrap cursor-pointer"
+                      className="tap-press min-h-[36px] px-3 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[var(--accent-fg)] text-xs font-semibold whitespace-nowrap cursor-pointer"
                     >
                       {loadingTargetId === quickCandidate.model.id || modelLoading
                         ? 'Loading...'
@@ -738,7 +740,8 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
       {/* Top Scroll-Depth Hairline Vignette */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-[#07080D]/80 to-transparent z-10 transition-opacity duration-200 ${
+        style={{ background: 'linear-gradient(to bottom, var(--bg-canvas), transparent)' }}
+        className={`pointer-events-none absolute inset-x-0 top-0 h-6 z-10 transition-opacity duration-200 ${
           isScrolledDown ? 'opacity-100' : 'opacity-0'
         }`}
       />
@@ -761,8 +764,8 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
             >
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2.5">
-                    <AssistantEmblem active={modelReady} />
+                  <div className="flex items-center gap-3">
+                    <AssistantEmblem active={modelReady} size="md" />
                     <h1 className="font-display text-lg sm:text-2xl font-semibold text-white tracking-tight">
                       Offline Local AI Ready
                     </h1>
@@ -793,7 +796,7 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
                       type="button"
                       disabled={modelLoading}
                       onClick={onQuickLoadStarter}
-                      className="tap-press min-h-[44px] px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#05080D] text-xs font-semibold whitespace-nowrap disabled:opacity-50 cursor-pointer"
+                      className="tap-press min-h-[44px] px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[var(--accent-fg)] text-xs font-semibold whitespace-nowrap disabled:opacity-50 cursor-pointer"
                     >
                       {modelLoading
                         ? 'Loading...'
@@ -841,7 +844,7 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
                             type="button"
                             disabled={isLoadingThis || modelLoading}
                             onClick={() => void triggerInlineLoad(model)}
-                            className="tap-press min-h-[40px] px-3.5 py-1.5 rounded-xl bg-cyan-500/14 hover:bg-cyan-400 hover:text-[#05080D] border border-cyan-500/30 text-cyan-300 text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
+                            className="tap-press min-h-[40px] px-3.5 py-1.5 rounded-xl bg-cyan-500/14 hover:bg-cyan-400 hover:text-[var(--accent-fg)] border border-cyan-500/30 text-cyan-300 text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
                           >
                             {isLoadingThis ? 'Loading...' : 'Load Model'}
                           </button>
@@ -1032,7 +1035,7 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
             transition={{ type: 'spring', stiffness: 460, damping: 32 }}
             onClick={jumpToBottom}
             aria-label="Jump to bottom of conversation"
-            className="tap-press absolute right-3 sm:right-5 bottom-32 z-20 min-h-[40px] px-3.5 py-2 rounded-full bg-[#161A26]/95 backdrop-blur-xl border border-white/[0.14] text-xs font-medium text-white shadow-[0_14px_34px_-10px_rgba(0,0,0,0.85)] flex items-center gap-1.5 hover:bg-[#1D2232] cursor-pointer"
+            className="tap-press absolute right-3 sm:right-5 bottom-32 z-20 min-h-[40px] px-3.5 py-2 rounded-full bg-[var(--bg-elevated)] backdrop-blur-xl border border-[var(--border-strong)] text-xs font-medium text-white shadow-[0_14px_34px_-10px_rgba(0,0,0,0.45)] flex items-center gap-1.5 hover:bg-[var(--bg-surface)] cursor-pointer"
           >
             <ArrowDown className="w-3.5 h-3.5 text-cyan-300" />
             <span>{isStreaming ? 'New reply' : 'Jump to bottom'}</span>
@@ -1041,7 +1044,7 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
       </AnimatePresence>
 
       {/* Bottom Composer & Compact Live Telemetry HUD */}
-      <div className="shrink-0 px-3 sm:px-6 pb-2 sm:pb-safe pt-1.5 bg-[#07080D]/95 backdrop-blur-xl border-t border-white/[0.06]">
+      <div className="shrink-0 px-3 sm:px-6 pb-2 sm:pb-safe pt-1.5 studio-chrome-glass backdrop-blur-xl border-t border-[var(--border-subtle)]">
         <div className="max-w-3xl mx-auto space-y-1.5">
           {/* Single-Row Telemetry & Sliding Preset Strip */}
           <div className="flex items-center justify-between gap-1.5 sm:gap-2 text-xs min-w-0">
@@ -1049,7 +1052,7 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
               type="button"
               onClick={() => setTelemetryExpanded((v) => !v)}
               aria-expanded={telemetryExpanded}
-              className="tap-press min-h-[28px] inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-lg bg-[#10131C] hover:bg-[#161B28] border border-white/[0.08] text-[11px] sm:text-xs text-slate-300 font-mono tabular-nums whitespace-nowrap shrink-0 cursor-pointer"
+              className="tap-press min-h-[28px] inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-lg bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] border border-[var(--border-default)] text-[11px] sm:text-xs text-slate-300 font-mono tabular-nums whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Cpu className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyan-400 shrink-0" />
               <span>{telemetry.decodeTokPerSec.toFixed(1)} tok/s</span>
@@ -1162,7 +1165,7 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
               {attachments.map((att, idx) => (
                 <div
                   key={`${att.name}-${idx}`}
-                  className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#161A26] border border-white/[0.08] text-xs text-slate-200 font-mono"
+                  className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-default)] text-xs text-slate-200 font-mono"
                 >
                   <Paperclip className="w-3 h-3 text-cyan-400" />
                   <span className="truncate max-w-[160px]">{att.name}</span>
@@ -1180,7 +1183,7 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
           )}
 
           {/* Main Input Capsule */}
-          <div className="flex items-end gap-1.5 sm:gap-2 rounded-2xl bg-[#10131C]/95 border border-white/[0.09] focus-within:border-cyan-500/55 shadow-[0_8px_30px_-14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.05)] p-1.5 sm:p-2 min-w-0 transition-colors">
+          <div className="flex items-end gap-1.5 sm:gap-2 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-default)] focus-within:border-cyan-500/55 shadow-[0_8px_24px_-14px_rgba(0,0,0,0.4),inset_0_1px_0_var(--specular-edge)] p-1.5 sm:p-2 min-w-0 transition-colors">
             <input
               ref={fileInputRef}
               type="file"
@@ -1246,7 +1249,7 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
                 onClick={handleSubmit}
                 disabled={!composerText.trim() && attachments.length === 0}
                 aria-label="Send message"
-                className="tap-press min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:bg-white/[0.06] disabled:text-slate-500 text-[#05080D] shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] disabled:shadow-none shrink-0 cursor-pointer"
+                className="tap-press min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:bg-white/[0.06] disabled:text-slate-500 text-[var(--accent-fg)] shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] disabled:shadow-none shrink-0 cursor-pointer"
               >
                 <Send className="w-4 h-4" />
               </button>

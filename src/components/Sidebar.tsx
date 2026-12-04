@@ -6,6 +6,7 @@ import {
   Cpu,
   HardDriveDownload,
   MessageSquarePlus,
+  Palette,
   Pin,
   Search,
   Smartphone,
@@ -22,6 +23,7 @@ interface SidebarProps {
   activeConversationId: string | null;
   searchQuery: string;
   hardware: HardwareProfile | null;
+  activeThemeName: string;
   onClose: () => void;
   onSelectView: (view: ActiveView) => void;
   onSelectConversation: (id: string) => void;
@@ -29,6 +31,7 @@ interface SidebarProps {
   onSearchChange: (q: string) => void;
   onTogglePin: (id: string, pinned: boolean) => void;
   onDeleteConversation: (id: string) => void;
+  onOpenThemePicker: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -38,6 +41,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeConversationId,
   searchQuery,
   hardware,
+  activeThemeName,
   onClose,
   onSelectView,
   onSelectConversation,
@@ -45,6 +49,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSearchChange,
   onTogglePin,
   onDeleteConversation,
+  onOpenThemePicker,
 }) => {
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
@@ -153,7 +158,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onNewChat();
             onSelectView('chat');
           }}
-          className="tap-press flex-1 min-h-[44px] flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#05080D] font-semibold text-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] whitespace-nowrap shrink-0 cursor-pointer"
+          className="tap-press flex-1 min-h-[44px] flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[var(--accent-fg)] font-semibold text-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] whitespace-nowrap shrink-0 cursor-pointer"
         >
           <MessageSquarePlus className="w-4 h-4" />
           New Chat
@@ -183,7 +188,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Search offline chats..."
-            className="w-full min-h-[40px] pl-9 pr-3 py-1.5 rounded-xl bg-[#10131C] border border-white/[0.08] focus:border-cyan-500/60 focus:outline-none text-sm text-slate-100 placeholder:text-slate-500 transition-colors"
+            className="w-full min-h-[40px] pl-9 pr-3 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-default)] focus:border-cyan-500/60 focus:outline-none text-sm text-slate-100 placeholder:text-slate-500 transition-colors"
           />
         </div>
       </div>
@@ -238,29 +243,47 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
 
-      {/* Bottom Hardware Memory Summary */}
-      {hardware && (
-        <div className="p-3 pb-safe border-t border-white/[0.06] bg-[#07080D]/75 text-xs text-slate-400">
-          <div className="flex items-center justify-between font-medium text-slate-200">
-            <span className="truncate">{hardware.deviceModel}</span>
-            <span className="font-mono tabular-nums text-slate-400 shrink-0">
-              {hardware.batteryTempC}°C
+      {/* Bottom Theme Switcher & Hardware Memory Summary */}
+      <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-chrome)] pb-safe">
+        <div className="px-3 pt-2.5 pb-1">
+          <button
+            type="button"
+            onClick={onOpenThemePicker}
+            className="tap-press w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex items-center justify-between gap-2 text-xs cursor-pointer transition-colors"
+          >
+            <span className="inline-flex items-center gap-2 text-slate-200 font-medium">
+              <Palette className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+              <span>Theme</span>
             </span>
-          </div>
-          <div className="mt-1.5 h-1 rounded-full bg-white/[0.07] overflow-hidden">
-            <div
-              className="h-full rounded-full bg-cyan-400/75 transition-all duration-300"
-              style={{ width: `${usedRamPct}%` }}
-            />
-          </div>
-          <div className="mt-1.5 flex items-center justify-between font-mono tabular-nums text-[11px] text-slate-500">
-            <span>
-              {formatMbToGb(hardware.freeRamMb)} free / {formatMbToGb(hardware.totalRamMb)}
+            <span className="text-[11px] font-mono text-slate-400 truncate max-w-[120px]">
+              {activeThemeName}
             </span>
-            <span>{hardware.storageFreeGb} GB disk</span>
-          </div>
+          </button>
         </div>
-      )}
+
+        {hardware && (
+          <div className="p-3 pt-2 text-xs text-slate-400">
+            <div className="flex items-center justify-between font-medium text-slate-200">
+              <span className="truncate">{hardware.deviceModel}</span>
+              <span className="font-mono tabular-nums text-slate-400 shrink-0">
+                {hardware.batteryTempC}°C
+              </span>
+            </div>
+            <div className="mt-1.5 h-1 rounded-full bg-white/[0.07] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-cyan-400/75 transition-all duration-300"
+                style={{ width: `${usedRamPct}%` }}
+              />
+            </div>
+            <div className="mt-1.5 flex items-center justify-between font-mono tabular-nums text-[11px] text-slate-500">
+              <span>
+                {formatMbToGb(hardware.freeRamMb)} free / {formatMbToGb(hardware.totalRamMb)}
+              </span>
+              <span>{hardware.storageFreeGb} GB disk</span>
+            </div>
+          </div>
+        )}
+      </div>
     </>
   );
 
@@ -275,7 +298,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             exit={{ width: 0, opacity: 0 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             aria-label="Conversation history and workspace navigation"
-            className="shrink-0 overflow-hidden bg-[#0B0D14] border-r border-white/[0.07]"
+            className="shrink-0 overflow-hidden bg-[var(--bg-chrome)] border-r border-[var(--border-subtle)]"
           >
             <div className="w-[284px] h-full flex flex-col">{sidebarInner}</div>
           </motion.aside>
@@ -305,7 +328,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             exit={{ x: '-100%' }}
             transition={{ type: 'spring', stiffness: 420, damping: 38 }}
             aria-label="Conversation history and workspace navigation"
-            className="fixed inset-y-0 left-0 z-50 w-[min(86vw,292px)] bg-[#0B0D14] border-r border-white/[0.09] shadow-2xl flex flex-col"
+            className="fixed inset-y-0 left-0 z-50 w-[min(86vw,292px)] bg-[var(--bg-chrome)] border-r border-[var(--border-default)] shadow-2xl flex flex-col"
           >
             {sidebarInner}
           </motion.aside>

@@ -49,7 +49,7 @@ export const BenchmarksView: React.FC<BenchmarksViewProps> = ({
             type="button"
             disabled={running || !modelReady}
             onClick={handleRun}
-            className="tap-press min-h-[44px] px-5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:bg-white/[0.08] disabled:text-slate-500 text-[#05080D] text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+            className="tap-press min-h-[44px] px-5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:bg-white/[0.08] disabled:text-slate-500 text-[var(--accent-fg)] text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Play className="w-4 h-4" />
             {running ? 'Running pp512 + tg128...' : 'Run Benchmark'}

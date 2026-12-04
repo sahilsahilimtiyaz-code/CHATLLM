@@ -110,7 +110,7 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
             </span>
           </div>
 
-          <div className="h-3 w-full rounded-full bg-[#07080D] border border-white/[0.07] overflow-hidden flex">
+          <div className="h-3 w-full rounded-full bg-[var(--bg-inset)] border border-[var(--border-subtle)] overflow-hidden flex">
             <div
               className="h-full bg-cyan-400 transition-all duration-300"
               style={{ width: `${weightsPct}%` }}
@@ -155,7 +155,7 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
                   className={`tap-press p-3.5 rounded-xl border text-left cursor-pointer ${
                     active
                       ? 'bg-cyan-500/14 border-cyan-500/45 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-                      : 'bg-[#0A0C12] border-white/[0.08] text-slate-300 hover:border-white/[0.15]'
+                      : 'bg-[var(--bg-inset)] border-[var(--border-default)] text-slate-300 hover:border-[var(--border-strong)]'
                   }`}
                 >
                   <div className="text-sm font-semibold">{b.label}</div>
@@ -210,7 +210,7 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
                     !nextFlash && settings.kvCacheType !== 'FP16' ? 'FP16' : settings.kvCacheType,
                 });
               }}
-              className="tap-press p-3.5 rounded-xl bg-[#0A0C12] hover:bg-[#0F121B] border border-white/[0.08] flex items-center justify-between gap-3 text-left cursor-pointer"
+              className="tap-press p-3.5 rounded-xl bg-[var(--bg-inset)] hover:bg-[var(--bg-elevated)] border border-[var(--border-default)] flex items-center justify-between gap-3 text-left cursor-pointer"
             >
               <div>
                 <div className="text-sm font-medium text-white">Flash Attention</div>
@@ -230,7 +230,7 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
               role="switch"
               aria-checked={settings.useMmap}
               onClick={() => update({ useMmap: !settings.useMmap })}
-              className="tap-press p-3.5 rounded-xl bg-[#0A0C12] hover:bg-[#0F121B] border border-white/[0.08] flex items-center justify-between gap-3 text-left cursor-pointer"
+              className="tap-press p-3.5 rounded-xl bg-[var(--bg-inset)] hover:bg-[var(--bg-elevated)] border border-[var(--border-default)] flex items-center justify-between gap-3 text-left cursor-pointer"
             >
               <div>
                 <div className="text-sm font-medium text-white">mmap Direct Flash Loading</div>
@@ -250,7 +250,7 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
               role="switch"
               aria-checked={settings.useMlock}
               onClick={() => update({ useMlock: !settings.useMlock })}
-              className="tap-press p-3.5 rounded-xl bg-[#0A0C12] hover:bg-[#0F121B] border border-white/[0.08] flex items-center justify-between gap-3 text-left cursor-pointer"
+              className="tap-press p-3.5 rounded-xl bg-[var(--bg-inset)] hover:bg-[var(--bg-elevated)] border border-[var(--border-default)] flex items-center justify-between gap-3 text-left cursor-pointer"
             >
               <div>
                 <div className="text-sm font-medium text-white">mlock Pin Weights</div>
@@ -279,7 +279,7 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
                     flashAttention: nextKv !== 'FP16' ? true : settings.flashAttention,
                   });
                 }}
-                className="w-full min-h-[44px] px-3 rounded-xl bg-[#0A0C12] border border-white/[0.08] text-xs font-mono text-white"
+                className="w-full min-h-[44px] px-3 rounded-xl bg-[var(--bg-inset)] border border-[var(--border-default)] text-xs font-mono text-white"
               >
                 {kvTypes.map((kv) => (
                   <option key={kv.id} value={kv.id}>
@@ -319,7 +319,7 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
                 id="nbatch-select"
                 value={settings.nBatch}
                 onChange={(e) => update({ nBatch: Number(e.target.value) })}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#0A0C12] border border-white/[0.08] text-xs font-mono text-white"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-inset)] border border-[var(--border-default)] text-xs font-mono text-white"
               >
                 <option value={128}>128 (Low Thermal)</option>
                 <option value={256}>256 (Mobile Balanced)</option>
@@ -337,7 +337,7 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
                 id="nctx-select"
                 value={settings.nCtx}
                 onChange={(e) => update({ nCtx: Number(e.target.value) })}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#0A0C12] border border-white/[0.08] text-xs font-mono text-white"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-inset)] border border-[var(--border-default)] text-xs font-mono text-white"
               >
                 <option value={2048}>2,048 tokens</option>
                 <option value={4096}>4,096 tokens</option>
@@ -388,7 +388,7 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
               className={`tap-press min-h-[42px] px-3.5 rounded-xl border text-xs font-semibold cursor-pointer ${
                 settings.thermalGuardEnabled
                   ? 'bg-emerald-500/14 border-emerald-500/30 text-emerald-300'
-                  : 'bg-[#0A0C12] border-white/[0.08] text-slate-400'
+                  : 'bg-[var(--bg-inset)] border-[var(--border-default)] text-slate-400'
               }`}
             >
               {settings.thermalGuardEnabled ? 'Guard Active' : 'Disabled'}

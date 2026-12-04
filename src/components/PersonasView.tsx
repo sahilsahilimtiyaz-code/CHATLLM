@@ -101,7 +101,7 @@ export const PersonasView: React.FC<PersonasViewProps> = ({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g., Vulkan Shader Tuner"
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#0A0C12] border border-white/[0.08] focus:border-cyan-500/60 focus:outline-none text-xs text-white transition-colors"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-inset)] border border-[var(--border-default)] focus:border-cyan-500/60 focus:outline-none text-xs text-white transition-colors"
               />
             </div>
 
@@ -115,7 +115,7 @@ export const PersonasView: React.FC<PersonasViewProps> = ({
                   type="text"
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#0A0C12] border border-white/[0.08] focus:border-cyan-500/60 focus:outline-none text-xs text-white transition-colors"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-inset)] border border-[var(--border-default)] focus:border-cyan-500/60 focus:outline-none text-xs text-white transition-colors"
                 />
               </div>
               <div>
@@ -129,7 +129,7 @@ export const PersonasView: React.FC<PersonasViewProps> = ({
                   id="persona-preset"
                   value={defaultPreset}
                   onChange={(e) => setDefaultPreset(e.target.value as SamplingPresetKey)}
-                  className="w-full min-h-[42px] px-2.5 rounded-xl bg-[#0A0C12] border border-white/[0.08] text-xs text-white"
+                  className="w-full min-h-[42px] px-2.5 rounded-xl bg-[var(--bg-inset)] border border-[var(--border-default)] text-xs text-white"
                 >
                   <option value="fast">Fast</option>
                   <option value="balanced">Balanced</option>
@@ -149,7 +149,7 @@ export const PersonasView: React.FC<PersonasViewProps> = ({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Concise summary of this persona..."
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#0A0C12] border border-white/[0.08] focus:border-cyan-500/60 focus:outline-none text-xs text-white transition-colors"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-inset)] border border-[var(--border-default)] focus:border-cyan-500/60 focus:outline-none text-xs text-white transition-colors"
               />
             </div>
 
@@ -166,14 +166,14 @@ export const PersonasView: React.FC<PersonasViewProps> = ({
                 value={systemPrompt}
                 onChange={(e) => setSystemPrompt(e.target.value)}
                 placeholder="You are an expert..."
-                className="w-full rounded-xl bg-[#0A0C12] border border-white/[0.08] focus:border-cyan-500/60 focus:outline-none p-3 text-xs text-white resize-y transition-colors"
+                className="w-full rounded-xl bg-[var(--bg-inset)] border border-[var(--border-default)] focus:border-cyan-500/60 focus:outline-none p-3 text-xs text-white resize-y transition-colors"
               />
             </div>
 
             <button
               type="submit"
               disabled={submitting}
-              className="tap-press w-full min-h-[44px] rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-50 text-[#05080D] text-xs font-semibold cursor-pointer"
+              className="tap-press w-full min-h-[44px] rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-50 text-[var(--accent-fg)] text-xs font-semibold cursor-pointer"
             >
               {submitting ? 'Saving...' : 'Save Persona'}
             </button>
@@ -215,7 +215,7 @@ export const PersonasView: React.FC<PersonasViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onStartChatWithPersona(persona)}
-                    className="tap-press min-h-[40px] px-3.5 py-2 rounded-xl bg-white/[0.07] hover:bg-cyan-400 hover:text-[#05080D] text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                    className="tap-press min-h-[40px] px-3.5 py-2 rounded-xl bg-white/[0.07] hover:bg-cyan-400 hover:text-[var(--accent-fg)] text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <MessageSquarePlus className="w-3.5 h-3.5" />
                     Use in Chat

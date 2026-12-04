@@ -63,13 +63,13 @@ const markedInstance = new Marked({
       const displayLang = escapeHtml(language || 'code');
 
       return `
-        <div class="my-3.5 rounded-xl overflow-hidden border border-white/[0.08] bg-[#0A0C12] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
-          <div class="flex items-center justify-between px-3.5 py-2 bg-[#121622] border-b border-white/[0.06] text-xs text-slate-400">
-            <span class="font-mono font-medium text-slate-300">${displayLang}</span>
+        <div class="my-3.5 rounded-xl overflow-hidden border border-[var(--border-default)] bg-[var(--bg-inset)] shadow-[inset_0_1px_0_var(--specular-edge)]">
+          <div class="flex items-center justify-between px-3.5 py-2 bg-[var(--bg-code-header)] border-b border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
+            <span class="font-mono font-medium text-[var(--text-secondary)]">${displayLang}</span>
             <button
               type="button"
               data-copy-code="${encodedRaw}"
-              class="tap-press inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.08] cursor-pointer"
+              class="tap-press inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
               aria-label="Copy ${displayLang} code block"
             >
               Copy code

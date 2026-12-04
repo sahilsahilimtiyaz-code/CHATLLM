@@ -63,7 +63,7 @@ export const InferenceDrawer: React.FC<InferenceDrawerProps> = ({
             exit={{ x: 24, opacity: 0 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             aria-label="Per-chat inference parameters"
-            className="fixed inset-y-0 right-0 z-50 w-[min(92vw,356px)] bg-[#0B0D14] border-l border-white/[0.08] shadow-2xl flex flex-col lg:static lg:z-auto lg:shadow-none"
+            className="fixed inset-y-0 right-0 z-50 w-[min(92vw,356px)] bg-[var(--bg-chrome)] border-l border-[var(--border-default)] shadow-2xl flex flex-col lg:static lg:z-auto lg:shadow-none"
           >
             <div className="px-4 h-[52px] sm:h-14 flex items-center justify-between border-b border-white/[0.06] shrink-0">
               <h2 className="font-display text-sm font-semibold text-white">Inference Parameters</h2>
@@ -106,7 +106,7 @@ export const InferenceDrawer: React.FC<InferenceDrawerProps> = ({
                   rows={4}
                   value={params.systemPrompt}
                   onChange={(e) => updateField('systemPrompt', e.target.value)}
-                  className="w-full rounded-xl bg-[#10131C] border border-white/[0.08] focus:border-cyan-500/60 focus:outline-none p-3 text-xs leading-relaxed text-slate-100 resize-y transition-colors"
+                  className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-default)] focus:border-cyan-500/60 focus:outline-none p-3 text-xs leading-relaxed text-slate-100 resize-y transition-colors"
                   placeholder="Define model instructions and behavior..."
                 />
               </div>
@@ -229,7 +229,7 @@ export const InferenceDrawer: React.FC<InferenceDrawerProps> = ({
                     id="param-ctx"
                     value={params.contextLength}
                     onChange={(e) => updateField('contextLength', Number(e.target.value))}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#10131C] border border-white/[0.08] text-xs font-mono text-slate-100"
+                    className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-default)] text-xs font-mono text-slate-100"
                   >
                     <option value={2048}>2,048 tokens</option>
                     <option value={4096}>4,096 tokens</option>
@@ -248,7 +248,7 @@ export const InferenceDrawer: React.FC<InferenceDrawerProps> = ({
                     type="number"
                     value={params.seed}
                     onChange={(e) => updateField('seed', Number(e.target.value))}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#10131C] border border-white/[0.08] text-xs font-mono tabular-nums text-slate-100"
+                    className="w-full min-h-[42px] px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-default)] text-xs font-mono tabular-nums text-slate-100"
                   />
                 </div>
               </div>

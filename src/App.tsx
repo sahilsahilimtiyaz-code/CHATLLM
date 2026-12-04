@@ -34,6 +34,14 @@ import { GpuStudioView } from './components/GpuStudioView';
 import { PersonasView } from './components/PersonasView';
 import { BenchmarksView } from './components/BenchmarksView';
 import { AndroidExportView } from './components/AndroidExportView';
+import { ThemePickerModal } from './components/ThemePickerModal';
+import {
+  applyThemeToDocument,
+  loadStoredTheme,
+  resolveThemeTokens,
+  saveStoredTheme,
+  type StoredThemePreference,
+} from './lib/themes';
 
 interface ToastNotice {
   id: number;
@@ -62,7 +70,16 @@ export default function App() {
   }, []);
 
   const [rightDrawerOpen, setRightDrawerOpen] = useState(false);
+  const [themePickerOpen, setThemePickerOpen] = useState(false);
+  const [themePref, setThemePref] = useState<StoredThemePreference>(() => loadStoredTheme());
   const [activeView, setActiveView] = useState<ActiveView>('chat');
+
+  const resolvedTheme = useMemo(() => resolveThemeTokens(themePref), [themePref]);
+
+  useEffect(() => {
+    applyThemeToDocument(themePref);
+    saveStoredTheme(themePref);
+  }, [themePref]);
 
   const [hardware, setHardware] = useState<HardwareProfile | null>(null);
   const [gpuSettings, setGpuSettings] = useState<GpuPerformanceSettings | null>(null);
@@ -667,7 +684,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="h-dvh w-full flex overflow-hidden studio-canvas text-[#E6EAF2]">
+      <div className="h-dvh w-full flex overflow-hidden studio-canvas text-[var(--text-primary)]">
         <Sidebar
           open={sidebarOpen}
           activeView={activeView}
@@ -675,6 +692,7 @@ export default function App() {
           activeConversationId={activeConversationId}
           searchQuery={searchQuery}
           hardware={hardware}
+          activeThemeName={resolvedTheme.name}
           onClose={() => setSidebarOpen(false)}
           onSelectView={(v) => {
             setActiveView(v);
@@ -685,14 +703,20 @@ export default function App() {
           onSearchChange={setSearchQuery}
           onTogglePin={handleTogglePin}
           onDeleteConversation={handleDeleteConversation}
+          onOpenThemePicker={() => {
+            setThemePickerOpen(true);
+            if (window.innerWidth < 1024) setSidebarOpen(false);
+          }}
         />
 
         <div className="flex-1 flex flex-col min-w-0 min-h-0 relative">
           <TopBar
             loadedModel={loadedModel}
             downloadedModels={downloadedModels}
+            activeThemeName={resolvedTheme.name}
             onToggleSidebar={() => setSidebarOpen((v) => !v)}
             onToggleRightDrawer={() => setRightDrawerOpen((v) => !v)}
+            onOpenThemePicker={() => setThemePickerOpen(true)}
             onOpenModelHub={() => setActiveView('models')}
             onSelectModel={(id, quant) => void handleLoadModel(id, quant, false)}
             onUnloadModel={() => void handleUnloadModel()}
@@ -711,12 +735,12 @@ export default function App() {
                   transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                   role="status"
                   aria-live="polite"
-                  className={`pointer-events-auto flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-medium shadow-2xl backdrop-blur-xl max-w-md ${
+                  className={`pointer-events-auto flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-medium shadow-2xl backdrop-blur-xl max-w-md bg-[var(--bg-surface)] ${
                     toast.tone === 'success'
-                      ? 'bg-[#0F1B1D]/95 border-emerald-500/30 text-emerald-200'
+                      ? 'border-emerald-500/35 text-emerald-300'
                       : toast.tone === 'error'
-                        ? 'bg-[#1D1115]/95 border-rose-500/35 text-rose-200'
-                        : 'bg-[#121622]/95 border-white/[0.12] text-slate-200'
+                        ? 'border-rose-500/40 text-rose-300'
+                        : 'border-[var(--border-default)] text-slate-200'
                   }`}
                 >
                   {toast.tone === 'success' && (
@@ -961,6 +985,13 @@ export default function App() {
             />
           </main>
         </div>
+
+        <ThemePickerModal
+          open={themePickerOpen}
+          preference={themePref}
+          onChangePreference={setThemePref}
+          onClose={() => setThemePickerOpen(false)}
+        />
       </div>
     </MotionConfig>
   );
