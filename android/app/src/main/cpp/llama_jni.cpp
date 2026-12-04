@@ -17,12 +17,41 @@
 
 namespace {
 std::mutex g_engine_mutex;
+std::mutex g_log_mutex;
 std::atomic<bool> g_abort_requested{false};
+std::string g_last_error;
 
 #if HAVE_LLAMA_CPP
 llama_model* g_model = nullptr;
 llama_context* g_ctx = nullptr;
 bool g_backend_initialized = false;
+
+void pocket_llama_log_callback(ggml_log_level level, const char* text, void*) {
+    if (!text) return;
+    if (level == GGML_LOG_LEVEL_ERROR) {
+        std::lock_guard<std::mutex> lock(g_log_mutex);
+        std::string msg(text);
+        while (!msg.empty() && (msg.back() == '\n' || msg.back() == '\r')) {
+            msg.pop_back();
+        }
+        if (!msg.empty()) {
+            g_last_error = msg;
+        }
+        LOGE("%s", text);
+    } else if (level == GGML_LOG_LEVEL_WARN) {
+        LOGI("WARN: %s", text);
+    }
+}
+
+void set_last_error(const std::string& msg) {
+    std::lock_guard<std::mutex> lock(g_log_mutex);
+    g_last_error = msg;
+}
+
+std::string get_last_error() {
+    std::lock_guard<std::mutex> lock(g_log_mutex);
+    return g_last_error;
+}
 
 ggml_type parse_kv_type(const std::string& kv) {
     if (kv == "FP16") return GGML_TYPE_F16;
@@ -59,6 +88,15 @@ Java_com_pocketllm_app_LlamaNative_nativeIsAvailable(JNIEnv*, jobject) {
 #endif
 }
 
+JNIEXPORT jstring JNICALL
+Java_com_pocketllm_app_LlamaNative_nativeGetLastError(JNIEnv* env, jobject) {
+#if HAVE_LLAMA_CPP
+    return env->NewStringUTF(get_last_error().c_str());
+#else
+    return env->NewStringUTF("Native llama.cpp library not compiled");
+#endif
+}
+
 JNIEXPORT jint JNICALL
 Java_com_pocketllm_app_LlamaNative_nativeLoadModel(
     JNIEnv* env,
@@ -75,8 +113,10 @@ Java_com_pocketllm_app_LlamaNative_nativeLoadModel(
 ) {
 #if HAVE_LLAMA_CPP
     std::lock_guard<std::mutex> lock(g_engine_mutex);
+    set_last_error("");
 
     if (!g_backend_initialized) {
+        llama_log_set(pocket_llama_log_callback, nullptr);
         llama_backend_init();
         g_backend_initialized = true;
     }
@@ -103,30 +143,74 @@ Java_com_pocketllm_app_LlamaNative_nativeLoadModel(
     mparams.use_mlock = (useMlock == JNI_TRUE);
 
     g_model = llama_model_load_from_file(modelPath.c_str(), mparams);
+    if (g_model == nullptr && (mparams.use_mlock || mparams.n_gpu_layers > 0)) {
+        LOGI("Retrying GGUF load on CPU without mlock after initial load failure");
+        mparams.use_mlock = false;
+        mparams.n_gpu_layers = 0;
+        g_model = llama_model_load_from_file(modelPath.c_str(), mparams);
+    }
     if (g_model == nullptr) {
         LOGE("Failed to load GGUF model: %s", modelPath.c_str());
+        if (get_last_error().empty()) {
+            set_last_error("llama_model_load_from_file returned null (corrupt or unsupported GGUF file).");
+        }
         return -1;
     }
 
+    int32_t trainCtx = llama_model_n_ctx_train(g_model);
+    uint32_t targetCtx = static_cast<uint32_t>(nCtx > 0 ? nCtx : 4096);
+    if (trainCtx > 0 && targetCtx > static_cast<uint32_t>(trainCtx)) {
+        targetCtx = static_cast<uint32_t>(trainCtx);
+    }
+    uint32_t targetBatch = static_cast<uint32_t>(nBatch > 0 ? nBatch : 512);
+    if (targetBatch > targetCtx) targetBatch = targetCtx;
+
     llama_context_params cparams = llama_context_default_params();
-    cparams.n_ctx = static_cast<uint32_t>(nCtx > 0 ? nCtx : 4096);
-    cparams.n_batch = static_cast<uint32_t>(nBatch > 0 ? nBatch : 512);
+    cparams.n_ctx = targetCtx;
+    cparams.n_batch = targetBatch;
+    cparams.n_ubatch = std::min(targetBatch, cparams.n_ubatch > 0 ? cparams.n_ubatch : targetBatch);
     cparams.n_threads = nThreads > 0 ? nThreads : 4;
     cparams.n_threads_batch = cparams.n_threads;
     cparams.flash_attn = (flashAttn == JNI_TRUE);
     cparams.type_k = parse_kv_type(kvType);
-    cparams.type_v = parse_kv_type(kvType);
+    // llama.cpp requires flash_attn when V cache is quantized; keep V at FP16 if flash_attn is off
+    cparams.type_v = cparams.flash_attn ? parse_kv_type(kvType) : GGML_TYPE_F16;
 
     g_ctx = llama_init_from_model(g_model, cparams);
+    if (g_ctx == nullptr && (cparams.flash_attn || cparams.type_k != GGML_TYPE_F16 || cparams.type_v != GGML_TYPE_F16)) {
+        LOGI("Retrying llama_init_from_model with standard attention & FP16 KV cache");
+        cparams.flash_attn = false;
+        cparams.type_k = GGML_TYPE_F16;
+        cparams.type_v = GGML_TYPE_F16;
+        g_ctx = llama_init_from_model(g_model, cparams);
+    }
+    if (g_ctx == nullptr && cparams.n_ctx > 4096u) {
+        LOGI("Retrying llama_init_from_model with 4096 context window");
+        cparams.n_ctx = 4096u;
+        cparams.n_batch = std::min(cparams.n_batch, 512u);
+        cparams.n_ubatch = cparams.n_batch;
+        g_ctx = llama_init_from_model(g_model, cparams);
+    }
+    if (g_ctx == nullptr && cparams.n_ctx > 2048u) {
+        LOGI("Retrying llama_init_from_model with safe 2048 CPU fallback");
+        cparams.n_ctx = 2048u;
+        cparams.n_batch = std::min(cparams.n_batch, 256u);
+        cparams.n_ubatch = cparams.n_batch;
+        cparams.offload_kqv = false;
+        g_ctx = llama_init_from_model(g_model, cparams);
+    }
     if (g_ctx == nullptr) {
-        LOGE("Failed to allocate llama_context (OOM or invalid ctx params)");
+        LOGE("Failed to allocate llama_context (OOM or invalid ctx params): %s", get_last_error().c_str());
+        if (get_last_error().empty()) {
+            set_last_error("llama_init_from_model returned null (insufficient RAM or unsupported context parameters).");
+        }
         llama_model_free(g_model);
         g_model = nullptr;
         return -2;
     }
 
     int layers = llama_model_n_layer(g_model);
-    LOGI("Loaded GGUF successfully (%d layers, ctx=%u)", layers, cparams.n_ctx);
+    LOGI("Loaded GGUF successfully (%d layers, ctx=%u, fa=%d)", layers, cparams.n_ctx, cparams.flash_attn ? 1 : 0);
     return layers;
 #else
     return -99;

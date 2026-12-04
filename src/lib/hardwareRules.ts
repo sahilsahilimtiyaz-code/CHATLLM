@@ -180,12 +180,21 @@ export function computeAutoOptimizedSettings(
       ? Math.round(totalLayers * 0.85)
       : totalLayers;
 
+  const flashAttention = preferredBackend !== 'cpu';
+  const kvCacheType: KvCacheType = !flashAttention
+    ? 'FP16'
+    : isLowRam
+    ? 'Q4_0'
+    : isMidRam
+    ? 'Q8_0'
+    : 'Q8_0';
+
   return {
     autoOptimize: true,
     backend: preferredBackend,
     nGpuLayers,
-    flashAttention: preferredBackend !== 'cpu',
-    kvCacheType: isLowRam ? 'Q4_0' : isMidRam ? 'Q8_0' : 'Q8_0',
+    flashAttention,
+    kvCacheType,
     useMmap: true,
     useMlock: !isLowRam && profile.freeRamMb >= 8000,
     nThreads: Math.max(2, Math.min(profile.primeCores || 4, Math.max(4, Math.floor(profile.cpuCores / 2)))),

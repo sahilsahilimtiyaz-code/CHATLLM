@@ -125,6 +125,14 @@ test('recommendTierForHardware and computeAutoOptimizedSettings respect RAM and 
   assert.equal(tuned.nBatch, 256);
   assert.equal(tuned.useMmap, true);
   assert.equal(tuned.nThreads, 4);
+
+  const cpuOnly = computeAutoOptimizedSettings({
+    ...lowRamPhone,
+    supportedBackends: ['cpu'],
+  });
+  assert.equal(cpuOnly.backend, 'cpu');
+  assert.equal(cpuOnly.flashAttention, false);
+  assert.equal(cpuOnly.kvCacheType, 'FP16');
 });
 
 test('groupConversationsByDate buckets pinned, today, previous 7 days, and older', () => {

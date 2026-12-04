@@ -199,7 +199,13 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
               type="button"
               role="switch"
               aria-checked={settings.flashAttention}
-              onClick={() => update({ flashAttention: !settings.flashAttention })}
+              onClick={() => {
+                const nextFlash = !settings.flashAttention;
+                update({
+                  flashAttention: nextFlash,
+                  kvCacheType: !nextFlash && settings.kvCacheType !== 'FP16' ? 'FP16' : settings.kvCacheType,
+                });
+              }}
               className="p-3.5 rounded-xl bg-[#090A0F] border border-white/[0.08] flex items-center justify-between gap-3 text-left cursor-pointer"
             >
               <div>
@@ -262,7 +268,13 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
               <select
                 id="kv-quant-select"
                 value={settings.kvCacheType}
-                onChange={(e) => update({ kvCacheType: e.target.value as KvCacheType })}
+                onChange={(e) => {
+                  const nextKv = e.target.value as KvCacheType;
+                  update({
+                    kvCacheType: nextKv,
+                    flashAttention: nextKv !== 'FP16' ? true : settings.flashAttention,
+                  });
+                }}
                 className="w-full min-h-[44px] px-3 rounded-xl bg-[#090A0F] border border-white/[0.08] text-xs font-mono text-white"
               >
                 {kvTypes.map((kv) => (

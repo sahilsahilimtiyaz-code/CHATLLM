@@ -21,6 +21,8 @@ object LlamaNative {
 
     external fun nativeIsAvailable(): Boolean
 
+    external fun nativeGetLastError(): String
+
     external fun nativeLoadModel(
         modelPath: String,
         nGpuLayers: Int,

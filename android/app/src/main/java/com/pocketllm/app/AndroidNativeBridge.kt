@@ -73,14 +73,15 @@ class AndroidNativeBridge(
             totalRamMb >= 5500L -> (totalLayers * 0.50).roundToInt()
             else -> (totalLayers * 0.25).roundToInt()
         }
+        val flashAttention = totalRamMb >= 5500L && backend != "cpu"
         val kvType = when {
+            !flashAttention -> "FP16"
             totalRamMb >= 12000L -> "FP16"
             totalRamMb >= 6000L -> "Q8_0"
             else -> "Q4_0"
         }
         val nCtx = when {
-            totalRamMb >= 12000L -> 16384
-            totalRamMb >= 7500L -> 8192
+            totalRamMb >= 12000L -> 8192
             else -> 4096
         }
         val nBatch = when {
@@ -93,7 +94,7 @@ class AndroidNativeBridge(
             put("autoOptimize", true)
             put("backend", backend)
             put("nGpuLayers", nGpuLayers)
-            put("flashAttention", totalRamMb >= 5500L && backend != "cpu")
+            put("flashAttention", flashAttention)
             put("kvCacheType", kvType)
             put("useMmap", true)
             put("useMlock", false)
@@ -631,7 +632,13 @@ class AndroidNativeBridge(
                 )
 
                 if (loadedLayers < 0) {
-                    throw IllegalStateException("llama.cpp nativeLoadModel failed with code $loadedLayers (check free RAM or GGUF compatibility).")
+                    val nativeReason = try {
+                        LlamaNative.nativeGetLastError().trim()
+                    } catch (_: Exception) {
+                        ""
+                    }
+                    val suffix = if (nativeReason.isNotEmpty()) " — $nativeReason" else ""
+                    throw IllegalStateException("llama.cpp nativeLoadModel failed with code $loadedLayers$suffix (check free RAM or GGUF compatibility).")
                 }
 
                 val readyState = buildStage("Ready", 100, "ready", loadedLayers.coerceAtLeast(1))
