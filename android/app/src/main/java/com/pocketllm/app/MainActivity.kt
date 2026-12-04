@@ -22,6 +22,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
@@ -51,10 +52,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val obsidianBg = Color.parseColor("#07080D")
         @Suppress("DEPRECATION")
-        window.statusBarColor = Color.parseColor("#090A0F")
+        window.statusBarColor = obsidianBg
         @Suppress("DEPRECATION")
-        window.navigationBarColor = Color.parseColor("#090A0F")
+        window.navigationBarColor = obsidianBg
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
 
         val renderer = probeGlRenderer()
         db = PocketSqliteHelper(this)
@@ -100,7 +106,8 @@ class MainActivity : ComponentActivity() {
             .build()
 
         webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#090A0F"))
+            setBackgroundColor(obsidianBg)
+            overScrollMode = android.view.View.OVER_SCROLL_NEVER
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = false
             settings.allowFileAccess = false
@@ -121,7 +128,7 @@ class MainActivity : ComponentActivity() {
         }
 
         val rootContainer = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#090A0F"))
+            setBackgroundColor(obsidianBg)
             addView(
                 webView,
                 FrameLayout.LayoutParams(
