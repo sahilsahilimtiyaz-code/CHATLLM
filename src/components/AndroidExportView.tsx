@@ -68,47 +68,51 @@ export const AndroidExportView: React.FC<AndroidExportViewProps> = ({
   ];
 
   return (
-    <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 sm:px-8 py-5 sm:py-6 pb-safe bg-[#090A0F]">
-      <div className="max-w-5xl mx-auto space-y-6 min-w-0">
+    <div className="flex-1 overflow-y-auto overflow-x-hidden smooth-scroll px-4 sm:px-8 py-5 sm:py-6 pb-safe">
+      <div className="max-w-5xl mx-auto space-y-5 sm:space-y-6 min-w-0">
         <div>
-          <h1 className="font-display text-2xl font-semibold text-white tracking-tight">
+          <h1 className="font-display text-xl sm:text-2xl font-semibold text-white tracking-tight">
             Standalone Android APK &amp; Native NDK Engine
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-xs sm:text-sm text-slate-400">
             100% offline-ready Kotlin + C++ NDK <code>llama.cpp</code> JNI project, Android SQLite3 FTS5 storage, resumable Hugging Face downloader, and automated GitHub Actions APK pipeline.
           </p>
         </div>
 
-        {/* Architecture Blueprint */}
-        <section className="rounded-2xl bg-[#12151E] border border-white/[0.08] p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-base font-semibold text-white flex items-center gap-2">
+        {/* Architecture Blueprint (Hairline-Divided Single Surface) */}
+        <section className="rounded-2xl studio-surface overflow-hidden">
+          <div className="px-5 py-4 border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-sm sm:text-base font-semibold text-white flex items-center gap-2">
               <Smartphone className="w-4 h-4 text-cyan-400" />
               Native Android APK Modules Included
             </h2>
             <span className="text-xs font-mono text-slate-400">
-              Bridge status: {hardware?.isAndroidBridge ? 'Native Android APK' : 'Browser Preview'}
+              Bridge: {hardware?.isAndroidBridge ? 'Native Android APK' : 'Browser Preview'}
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-            <div className="p-4 rounded-xl bg-[#090A0F] border border-white/[0.06] space-y-1.5 min-w-0">
+          <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-white/[0.06] text-xs">
+            <div className="p-5 space-y-1.5 min-w-0">
               <div className="font-semibold text-white">1. C++ NDK llama.cpp JNI</div>
               <div className="font-mono text-cyan-300 break-all">android/app/src/main/cpp/</div>
               <p className="text-slate-400 leading-relaxed">
-                <code>CMakeLists.txt</code> &amp; <code>llama_jni.cpp</code> compile <code>llama.cpp</code> (<code>b4820</code>) with Vulkan GPU shader offloading and ARM64 dotprod/fp16 SIMD.
+                <code>CMakeLists.txt</code> &amp; <code>llama_jni.cpp</code> compile{' '}
+                <code>llama.cpp</code> (<code>b4820</code>) with Vulkan GPU shader offloading and ARM64 dotprod/fp16 SIMD.
               </p>
             </div>
-            <div className="p-4 rounded-xl bg-[#090A0F] border border-white/[0.06] space-y-1.5 min-w-0">
+            <div className="p-5 space-y-1.5 min-w-0">
               <div className="font-semibold text-white">2. Kotlin Offline Runtime</div>
               <div className="font-mono text-cyan-300 break-all">com/pocketllm/app/</div>
               <p className="text-slate-400 leading-relaxed">
-                <code>AndroidNativeBridge.kt</code>, <code>PocketSqliteHelper.kt</code> (FTS5), <code>GgufDownloadManager.kt</code> (HTTP Range + SHA-256), and SAF <code>.gguf</code> importer.
+                <code>AndroidNativeBridge.kt</code>, <code>PocketSqliteHelper.kt</code> (FTS5),{' '}
+                <code>GgufDownloadManager.kt</code> (HTTP Range + SHA-256), and SAF <code>.gguf</code> importer.
               </p>
             </div>
-            <div className="p-4 rounded-xl bg-[#090A0F] border border-white/[0.06] space-y-1.5 min-w-0">
+            <div className="p-5 space-y-1.5 min-w-0">
               <div className="font-semibold text-white">3. GitHub Actions APK CI</div>
-              <div className="font-mono text-cyan-300 break-all">.github/workflows/build-android-apk.yml</div>
+              <div className="font-mono text-cyan-300 break-all">
+                .github/workflows/build-android-apk.yml
+              </div>
               <p className="text-slate-400 leading-relaxed">
                 Bundles Vite into <code>assets/www</code>, fetches <code>llama.cpp</code>, compiles SDK 35 + NDK 26 APKs via Gradle, and uploads installable Debug &amp; Release APKs.
               </p>
@@ -117,29 +121,36 @@ export const AndroidExportView: React.FC<AndroidExportViewProps> = ({
         </section>
 
         {/* Test Android Hardware Tiers */}
-        <section className="rounded-2xl bg-[#12151E] border border-white/[0.08] p-5 space-y-3">
+        <section className="rounded-2xl studio-surface p-5 space-y-3">
           <h2 className="font-display text-sm font-semibold text-white">
             Test Hardware Profiler Against Android Device Profiles
           </h2>
           <p className="text-xs text-slate-400">
-            Switch the telemetry bridge profile to inspect how Level 1–4 Memory Safety badges and Auto-Optimize GPU rules adapt on different phones.
+            Switch the telemetry bridge profile to inspect how Level 1–4 Memory Safety indicators and Auto-Optimize GPU rules adapt on different phones.
           </p>
           <div className="flex flex-wrap gap-2.5">
-            {devicePresets.map((preset) => (
-              <button
-                key={preset.label}
-                type="button"
-                onClick={() => void onSimulateDeviceProfile(preset)}
-                className="min-h-[40px] px-4 py-2 rounded-xl bg-[#090A0F] hover:bg-white/[0.06] border border-white/[0.08] text-xs font-medium text-slate-200 cursor-pointer"
-              >
-                {preset.label}
-              </button>
-            ))}
+            {devicePresets.map((preset) => {
+              const active = hardware?.deviceModel === preset.deviceModel;
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => void onSimulateDeviceProfile(preset)}
+                  className={`tap-press min-h-[42px] px-4 py-2 rounded-xl border text-xs font-medium cursor-pointer ${
+                    active
+                      ? 'bg-cyan-500/16 border-cyan-500/40 text-cyan-200 font-semibold'
+                      : 'bg-[#0A0C12] hover:bg-white/[0.06] border-white/[0.08] text-slate-200'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
           </div>
         </section>
 
         {/* GitHub Actions Push Instructions */}
-        <section className="rounded-2xl bg-[#12151E] border border-white/[0.08] p-5 space-y-3">
+        <section className="rounded-2xl studio-surface p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-sm font-semibold text-white flex items-center gap-2">
               <GitBranch className="w-4 h-4 text-emerald-400" />
@@ -148,13 +159,17 @@ export const AndroidExportView: React.FC<AndroidExportViewProps> = ({
             <button
               type="button"
               onClick={handleCopy}
-              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-xs text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+              className="tap-press min-h-[38px] px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] text-xs text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? (
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
               {copied ? 'Copied' : 'Copy Commands'}
             </button>
           </div>
-          <pre className="p-4 rounded-xl bg-[#090A0F] border border-white/[0.06] text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed">
+          <pre className="p-4 rounded-xl bg-[#0A0C12] border border-white/[0.07] text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed">
             {GITHUB_STEPS}
           </pre>
           <div className="flex items-start gap-2 text-xs text-slate-400">

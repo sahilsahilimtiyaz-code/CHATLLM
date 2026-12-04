@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
   ChevronDown,
@@ -42,29 +43,54 @@ export const TopBar: React.FC<TopBarProps> = ({
         setSwitcherOpen(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSwitcherOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const modelReady = isModelReady(loadedModel);
   const isLoading = loadedModel?.status === 'loading';
 
   return (
-    <header className="sticky top-0 z-30 shrink-0 bg-[#090A0F]/90 backdrop-blur-md border-b border-white/[0.08]">
-      <div className="flex items-center justify-between gap-2 px-3 sm:px-5 h-14">
-        {/* Left: Navigation Drawer Toggle + Brand */}
+    <header className="sticky top-0 z-30 shrink-0 bg-[#07080D]/85 backdrop-blur-xl border-b border-white/[0.07]">
+      <div className="flex items-center justify-between gap-2 px-2.5 sm:px-5 h-[52px] sm:h-14">
+        {/* Left: Navigation Drawer Toggle + Precision Emblem */}
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={onToggleSidebar}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+            className="tap-press min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-white/[0.06] cursor-pointer"
             aria-label="Toggle navigation sidebar"
           >
             <Menu className="w-5 h-5" />
           </button>
-          <span className="hidden sm:inline-block font-display text-base font-semibold tracking-tight text-white whitespace-nowrap">
-            PocketLLM
-          </span>
+
+          <div className="hidden sm:flex items-center gap-2 select-none">
+            <span
+              className="w-6 h-6 rounded-lg bg-[#10131C] border border-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] flex items-center justify-center shrink-0"
+              aria-hidden="true"
+            >
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+                <path
+                  d="M8 1.5L13.6 4.75V11.25L8 14.5L2.4 11.25V4.75L8 1.5Z"
+                  stroke="#22D3EE"
+                  strokeWidth="1.5"
+                />
+                <circle cx="8" cy="8" r="2.1" fill="#22D3EE" />
+              </svg>
+            </span>
+            <span className="font-display text-[15px] font-semibold tracking-tight text-white whitespace-nowrap">
+              PocketLLM
+            </span>
+          </div>
         </div>
 
         {/* Center: Active Model Switcher + Unload */}
@@ -74,7 +100,11 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={() => setSwitcherOpen((prev) => !prev)}
             aria-expanded={switcherOpen}
             aria-label="Switch active GGUF model"
-            className="min-h-[44px] flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#12151E] hover:bg-[#171B26] border border-white/[0.08] text-left transition-colors min-w-0 cursor-pointer"
+            className={`tap-press min-h-[44px] flex items-center gap-2 px-3 py-1.5 rounded-xl border text-left min-w-0 cursor-pointer transition-colors ${
+              switcherOpen
+                ? 'bg-[#161B28] border-cyan-500/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+                : 'bg-[#10131C]/95 hover:bg-[#151A26] border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]'
+            }`}
           >
             {modelReady && loadedModel ? (
               <>
@@ -83,7 +113,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                     loadedModel.backend === 'cpu' ? 'text-amber-400' : 'text-emerald-400'
                   }`}
                 />
-                <span className="text-xs sm:text-sm font-medium text-white truncate max-w-[130px] sm:max-w-[210px]">
+                <span className="text-xs sm:text-sm font-medium text-white truncate max-w-[132px] sm:max-w-[210px]">
                   {loadedModel.name}
                 </span>
                 <span className="hidden sm:inline-block text-xs font-mono text-slate-400 whitespace-nowrap shrink-0 tabular-nums">
@@ -106,7 +136,11 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </span>
               </>
             )}
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <ChevronDown
+              className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
+                switcherOpen ? 'rotate-180 text-cyan-300' : ''
+              }`}
+            />
           </button>
 
           {modelReady && (
@@ -115,95 +149,107 @@ export const TopBar: React.FC<TopBarProps> = ({
               onClick={onUnloadModel}
               title="Unload model and free RAM"
               aria-label="Unload active model and free RAM"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#12151E] hover:bg-rose-500/15 border border-white/[0.08] hover:border-rose-500/30 text-slate-400 hover:text-rose-300 transition-colors shrink-0 cursor-pointer"
+              className="tap-press min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#10131C] hover:bg-rose-500/15 border border-white/[0.08] hover:border-rose-500/35 text-slate-400 hover:text-rose-300 shrink-0 cursor-pointer"
             >
               <Power className="w-4 h-4" />
             </button>
           )}
 
-          {switcherOpen && (
-            <div className="fixed inset-x-3 top-14 mt-1 sm:absolute sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:top-full sm:mt-2 sm:w-[360px] rounded-2xl bg-[#12151E] border border-white/[0.12] shadow-2xl p-2 z-50 animate-reply-enter">
-              <div className="px-2.5 py-1.5 flex items-center justify-between text-xs text-slate-400 border-b border-white/[0.06]">
-                <span>Downloaded GGUF Models</span>
-                <span className="tabular-nums">{downloadedModels.length} ready</span>
-              </div>
-
-              <div className="max-h-64 overflow-y-auto py-1 space-y-1">
-                {downloadedModels.length === 0 ? (
-                  <p className="px-3 py-4 text-xs text-slate-400 text-center">
-                    No models downloaded yet. Open Model Hub to download or import a .gguf file.
-                  </p>
-                ) : (
-                  downloadedModels.map((model) => {
-                    const quant = resolvePreferredQuant(model);
-                    const isActive = modelReady && loadedModel?.modelId === model.id;
-                    return (
-                      <button
-                        key={model.id}
-                        type="button"
-                        onClick={() => {
-                          setSwitcherOpen(false);
-                          if (!isActive) {
-                            onSelectModel(model.id, quant);
-                          }
-                        }}
-                        className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left transition-colors cursor-pointer ${
-                          isActive
-                            ? 'bg-cyan-500/15 text-white'
-                            : 'hover:bg-white/[0.05] text-slate-200'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="text-sm font-medium truncate">{model.name}</div>
-                          <div className="text-xs text-slate-400 font-mono tabular-nums">
-                            Level {model.tier} · {model.parameters} · {quant}
-                          </div>
-                        </div>
-                        {isActive ? (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-cyan-300 shrink-0">
-                            <Check className="w-3.5 h-3.5" />
-                            Loaded
-                          </span>
-                        ) : (
-                          <span className="text-xs font-semibold text-cyan-300 shrink-0">
-                            Load
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-
-              {modelReady && loadedModel && (
-                <div className="px-2.5 py-2 border-t border-white/[0.06] flex items-center justify-between gap-2 text-xs text-slate-400 tabular-nums">
-                  <span>Active RAM: {formatMbToGb(loadedModel.ramFootprintMb)}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSwitcherOpen(false);
-                      onUnloadModel();
-                    }}
-                    className="text-rose-300 hover:text-rose-200 font-medium cursor-pointer"
-                  >
-                    Unload model
-                  </button>
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSwitcherOpen(false);
-                  onOpenModelHub();
-                }}
-                className="mt-1 w-full min-h-[44px] flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] text-xs font-medium text-cyan-300 transition-colors cursor-pointer"
+          <AnimatePresence>
+            {switcherOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -5, scale: 0.98 }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                className="fixed inset-x-3 top-[56px] sm:absolute sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:top-full sm:mt-2 sm:w-[370px] rounded-2xl bg-[#10131C] border border-white/[0.12] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.07)] p-2 z-50"
               >
-                <HardDriveDownload className="w-3.5 h-3.5" />
-                Browse Level 1–4 Model Hub
-              </button>
-            </div>
-          )}
+                <div className="px-2.5 py-2 flex items-center justify-between text-xs text-slate-400 border-b border-white/[0.06]">
+                  <span className="font-medium text-slate-300">Downloaded GGUF Models</span>
+                  <span className="font-mono tabular-nums text-slate-400">
+                    {downloadedModels.length} ready
+                  </span>
+                </div>
+
+                <div className="max-h-64 overflow-y-auto smooth-scroll py-1 space-y-0.5">
+                  {downloadedModels.length === 0 ? (
+                    <p className="px-3 py-5 text-xs text-slate-400 text-center leading-relaxed">
+                      No models downloaded yet. Open Model Hub to download or import a .gguf file.
+                    </p>
+                  ) : (
+                    downloadedModels.map((model) => {
+                      const quant = resolvePreferredQuant(model);
+                      const isActive = modelReady && loadedModel?.modelId === model.id;
+                      return (
+                        <button
+                          key={model.id}
+                          type="button"
+                          onClick={() => {
+                            setSwitcherOpen(false);
+                            if (!isActive) {
+                              onSelectModel(model.id, quant);
+                            }
+                          }}
+                          className={`tap-press w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left cursor-pointer ${
+                            isActive
+                              ? 'bg-cyan-500/15 text-white border border-cyan-500/25'
+                              : 'hover:bg-white/[0.05] text-slate-200 border border-transparent'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium truncate">{model.name}</div>
+                            <div className="text-xs text-slate-400 font-mono tabular-nums mt-0.5">
+                              Level {model.tier} · {model.parameters} · {quant}
+                            </div>
+                          </div>
+                          {isActive ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-cyan-300 shrink-0">
+                              <Check className="w-3.5 h-3.5" />
+                              Loaded
+                            </span>
+                          ) : (
+                            <span className="text-xs font-semibold text-cyan-300 shrink-0">
+                              Load
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                {modelReady && loadedModel && (
+                  <div className="px-2.5 py-2 border-t border-white/[0.06] flex items-center justify-between gap-2 text-xs text-slate-400 tabular-nums">
+                    <span className="font-mono">
+                      Active RAM · {formatMbToGb(loadedModel.ramFootprintMb)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSwitcherOpen(false);
+                        onUnloadModel();
+                      }}
+                      className="tap-press text-rose-300 hover:text-rose-200 font-medium cursor-pointer"
+                    >
+                      Unload model
+                    </button>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSwitcherOpen(false);
+                    onOpenModelHub();
+                  }}
+                  className="tap-press mt-1 w-full min-h-[44px] flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] text-xs font-medium text-cyan-300 cursor-pointer"
+                >
+                  <HardDriveDownload className="w-3.5 h-3.5" />
+                  Browse Level 1–4 Model Hub
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* Right: Inference Parameters Sheet Toggle */}
@@ -213,10 +259,10 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={onToggleRightDrawer}
             aria-expanded={rightDrawerOpen}
             aria-label="Toggle inference parameters drawer"
-            className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
+            className={`tap-press min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl cursor-pointer ${
               rightDrawerOpen
-                ? 'bg-cyan-500/20 text-cyan-300'
-                : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
+                ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
+                : 'text-slate-300 hover:text-white hover:bg-white/[0.06] border border-transparent'
             }`}
           >
             <SlidersHorizontal className="w-5 h-5" />
@@ -225,19 +271,29 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       {/* Model Warmup Progress Strip */}
-      {isLoading && loadedModel && (
-        <div className="px-4 py-1.5 bg-[#12151E] border-t border-white/[0.06] flex items-center gap-3 text-xs">
-          <div className="flex-1 h-1.5 bg-white/[0.08] rounded-full overflow-hidden">
-            <div
-              className="h-full bg-cyan-400 transition-all duration-200"
-              style={{ width: `${loadedModel.progressPct ?? 25}%` }}
-            />
-          </div>
-          <span className="text-cyan-300 font-mono whitespace-nowrap shrink-0 tabular-nums">
-            {loadedModel.stage} ({loadedModel.progressPct ?? 0}%)
-          </span>
-        </div>
-      )}
+      <AnimatePresence>
+        {isLoading && loadedModel && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            className="overflow-hidden border-t border-white/[0.06] bg-[#0B0D14]/95"
+          >
+            <div className="px-4 py-1.5 flex items-center gap-3 text-xs">
+              <div className="flex-1 h-1.5 bg-white/[0.07] rounded-full overflow-hidden">
+                <div
+                  className="relative h-full bg-cyan-400 rounded-full transition-all duration-200 progress-shimmer overflow-hidden"
+                  style={{ width: `${loadedModel.progressPct ?? 25}%` }}
+                />
+              </div>
+              <span className="text-cyan-300 font-mono whitespace-nowrap shrink-0 tabular-nums">
+                {loadedModel.stage} · {loadedModel.progressPct ?? 0}%
+              </span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 };

@@ -1,7 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowDown,
+  ArrowUpRight,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -44,6 +46,7 @@ import { renderSafeMarkdown } from '../lib/markdown';
 import { speakViaNativeHook, stopNativeSpeech, triggerHapticFeedback } from '../lib/androidBridge';
 
 interface ChatCanvasProps {
+  conversationId: string | null;
   messages: ChatMessage[];
   streamingText: string;
   isStreaming: boolean;
@@ -73,23 +76,354 @@ interface ChatCanvasProps {
 const STARTER_PROMPTS = [
   {
     title: 'Android Vulkan Offloading',
-    prompt: 'Write a Kotlin helper to inspect free Android RAM and configure Vulkan GPU layer offloading safely.',
+    prompt:
+      'Write a Kotlin helper to inspect free Android RAM and configure Vulkan GPU layer offloading safely.',
   },
   {
     title: 'KV-Cache Math',
-    prompt: 'Explain the memory formula for Q8_0 vs FP16 KV-cache quantization at 8K context length.',
+    prompt:
+      'Explain the memory formula for Q8_0 vs FP16 KV-cache quantization at 8K context length.',
   },
   {
     title: 'Offline SQLite FTS5',
-    prompt: 'Show a Python SQLite3 FTS5 snippet for searching local chat history completely offline.',
+    prompt:
+      'Show a Python SQLite3 FTS5 snippet for searching local chat history completely offline.',
   },
   {
     title: 'Debug Memory Budget',
-    prompt: 'Why does mmap lower initial RAM spikes when loading quantized GGUF weights on flash storage?',
+    prompt:
+      'Why does mmap lower initial RAM spikes when loading quantized GGUF weights on flash storage?',
   },
 ];
 
+const AssistantEmblem: React.FC<{ active?: boolean }> = ({ active = false }) => (
+  <span
+    className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
+      active
+        ? 'bg-cyan-500/12 border-cyan-500/35 shadow-[0_0_12px_-3px_rgba(34,211,238,0.45)]'
+        : 'bg-[#10131C] border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+    }`}
+    aria-hidden="true"
+  >
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
+      <path
+        d="M8 1.5L13.6 4.75V11.25L8 14.5L2.4 11.25V4.75L8 1.5Z"
+        stroke={active ? '#22D3EE' : '#94A3B8'}
+        strokeWidth="1.5"
+      />
+      <circle cx="8" cy="8" r="2" fill={active ? '#22D3EE' : '#94A3B8'} />
+    </svg>
+  </span>
+);
+
+interface ChatMessageItemProps {
+  msg: ChatMessage;
+  isStreaming: boolean;
+  isEditing: boolean;
+  editDraft: string;
+  isThinkOpen: boolean;
+  isCopied: boolean;
+  isSpeaking: boolean;
+  onStartEdit: (id: string, content: string) => void;
+  onEditDraftChange: (value: string) => void;
+  onCancelEdit: () => void;
+  onCommitEdit: (id: string, newText: string, attachments: MessageAttachment[]) => void;
+  onSwitchBranch: (parentKey: string, nextIndex: number) => void;
+  onToggleThink: (id: string) => void;
+  onCopy: (id: string, text: string) => void;
+  onRegenerate: (id: string) => void;
+  onFork: (id: string) => void;
+  onSpeak: (id: string, text: string) => void;
+}
+
+const ChatMessageItem = memo<ChatMessageItemProps>(
+  ({
+    msg,
+    isStreaming,
+    isEditing,
+    editDraft,
+    isThinkOpen,
+    isCopied,
+    isSpeaking,
+    onStartEdit,
+    onEditDraftChange,
+    onCancelEdit,
+    onCommitEdit,
+    onSwitchBranch,
+    onToggleThink,
+    onCopy,
+    onRegenerate,
+    onFork,
+    onSpeak,
+  }) => {
+    const parts = useMemo(() => splitThinkingContent(msg.content), [msg.content]);
+    const answerText = parts.answer || msg.content;
+    const renderedHtml = useMemo(
+      () => (msg.role === 'assistant' ? renderSafeMarkdown(answerText) : ''),
+      [msg.role, answerText]
+    );
+
+    const parentKey = msg.parentId ?? 'root';
+
+    if (msg.role === 'user') {
+      return (
+        <motion.div
+          layout="position"
+          initial={{ opacity: 0, y: 8, scale: 0.988 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+          className="flex flex-col items-end gap-1.5"
+        >
+          <div className="w-full max-w-[88%] sm:max-w-[76%] rounded-2xl rounded-tr-md bg-[#161B28] border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] px-4 py-3 text-sm text-slate-100">
+            {isEditing ? (
+              <div className="space-y-2.5">
+                <label htmlFor={`edit-${msg.id}`} className="sr-only">
+                  Edit prompt message
+                </label>
+                <textarea
+                  id={`edit-${msg.id}`}
+                  value={editDraft}
+                  onChange={(e) => onEditDraftChange(e.target.value)}
+                  rows={3}
+                  className="w-full rounded-xl bg-[#07080D] border border-white/[0.12] p-2.5 text-sm text-white focus:outline-none focus:border-cyan-500/60"
+                />
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={onCancelEdit}
+                    className="tap-press min-h-[36px] px-3 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-white/[0.06] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (editDraft.trim()) {
+                        onCommitEdit(msg.id, editDraft.trim(), msg.attachments);
+                      }
+                    }}
+                    className="tap-press min-h-[36px] px-3.5 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#05080D] text-xs font-semibold cursor-pointer"
+                  >
+                    Save &amp; Branch
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {msg.attachments.length > 0 && (
+                  <div className="mb-2 flex flex-wrap gap-1.5 text-xs text-cyan-300 font-mono">
+                    {msg.attachments.map((att, i) => (
+                      <span key={`${att.name}-${i}`} className="inline-flex items-center gap-1">
+                        <Paperclip className="w-3 h-3" />
+                        {att.name} ({formatBytes(att.sizeBytes)})
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="whitespace-pre-wrap leading-relaxed break-words">{msg.content}</div>
+              </>
+            )}
+          </div>
+
+          {/* User Branch Switcher & Edit */}
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            {msg.siblingCount > 1 && (
+              <div className="inline-flex items-center gap-1 font-mono tabular-nums text-slate-400">
+                <button
+                  type="button"
+                  disabled={msg.branchIndex === 0}
+                  onClick={() => onSwitchBranch(parentKey, msg.branchIndex - 1)}
+                  aria-label="Previous prompt branch"
+                  className="tap-press p-1.5 hover:text-white disabled:opacity-30 cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <span>
+                  {msg.branchIndex + 1}/{msg.siblingCount}
+                </span>
+                <button
+                  type="button"
+                  disabled={msg.branchIndex >= msg.siblingCount - 1}
+                  onClick={() => onSwitchBranch(parentKey, msg.branchIndex + 1)}
+                  aria-label="Next prompt branch"
+                  className="tap-press p-1.5 hover:text-white disabled:opacity-30 cursor-pointer"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+            {!isEditing && !isStreaming && (
+              <button
+                type="button"
+                onClick={() => onStartEdit(msg.id, msg.content)}
+                className="tap-press inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:text-slate-200 hover:bg-white/[0.04] cursor-pointer"
+              >
+                <Pencil className="w-3 h-3" />
+                Edit
+              </button>
+            )}
+          </div>
+        </motion.div>
+      );
+    }
+
+    const thinkingBody = msg.thinkingContent || parts.thinking;
+
+    return (
+      <motion.article
+        layout="position"
+        initial={{ opacity: 0, y: 10, scale: 0.994 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+        className="space-y-2.5 min-w-0"
+      >
+        {/* Crisp Assistant Header */}
+        <div className="flex items-center gap-2 text-xs text-slate-400">
+          <AssistantEmblem />
+          <span className="font-medium text-slate-200 truncate">
+            {msg.modelName || 'Local GGUF'}
+          </span>
+          {msg.tokPerSec > 0 && (
+            <span className="font-mono tabular-nums text-[11px] text-slate-500">
+              · {msg.tokPerSec} tok/s
+            </span>
+          )}
+        </div>
+
+        <div className="pl-0 sm:pl-8 space-y-2.5 min-w-0">
+          {thinkingBody && (
+            <div className="rounded-xl studio-surface overflow-hidden">
+              <button
+                type="button"
+                aria-expanded={isThinkOpen}
+                onClick={() => onToggleThink(msg.id)}
+                className="tap-press w-full min-h-[40px] px-3.5 py-2 flex items-center justify-between text-xs font-medium text-slate-300 hover:bg-white/[0.03] cursor-pointer"
+              >
+                <span className="font-mono tabular-nums text-slate-300">
+                  Reasoning trace ·{' '}
+                  {msg.thinkingMs ? `${(msg.thinkingMs / 1000).toFixed(2)}s` : 'verified'}
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                    isThinkOpen ? 'rotate-180 text-cyan-300' : ''
+                  }`}
+                />
+              </button>
+              <AnimatePresence initial={false}>
+                {isThinkOpen && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                    className="overflow-hidden"
+                  >
+                    <div className="px-3.5 pb-3 pt-2 border-t border-white/[0.06] text-xs text-slate-400 whitespace-pre-wrap leading-relaxed font-mono">
+                      {thinkingBody}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+
+          <div
+            className="markdown-body"
+            dangerouslySetInnerHTML={{ __html: renderedHtml }}
+          />
+
+          {/* Unboxed Metadata & Action Controls */}
+          <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <div className="font-mono tabular-nums flex flex-wrap items-center gap-1.5 text-[11px]">
+              {msg.ttftMs > 0 && <span>{msg.ttftMs}ms TTFT</span>}
+              {msg.ttftMs > 0 && msg.tokensGenerated > 0 && <span aria-hidden="true">·</span>}
+              {msg.tokensGenerated > 0 && <span>{msg.tokensGenerated} tok</span>}
+            </div>
+
+            <div className="flex items-center gap-0.5 sm:gap-1">
+              {msg.siblingCount > 1 && (
+                <div className="inline-flex items-center gap-1 mr-1 font-mono tabular-nums text-slate-300">
+                  <button
+                    type="button"
+                    disabled={msg.branchIndex === 0}
+                    onClick={() => onSwitchBranch(parentKey, msg.branchIndex - 1)}
+                    aria-label="Previous response branch"
+                    className="tap-press p-1.5 hover:text-white disabled:opacity-30 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span>
+                    {msg.branchIndex + 1}/{msg.siblingCount}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={msg.branchIndex >= msg.siblingCount - 1}
+                    onClick={() => onSwitchBranch(parentKey, msg.branchIndex + 1)}
+                    aria-label="Next response branch"
+                    className="tap-press p-1.5 hover:text-white disabled:opacity-30 cursor-pointer"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => onCopy(msg.id, answerText)}
+                aria-label="Copy response markdown"
+                className="tap-press min-h-[38px] px-2 py-1 rounded-lg inline-flex items-center gap-1 hover:text-slate-200 hover:bg-white/[0.05] cursor-pointer"
+              >
+                {isCopied ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                <span className="hidden sm:inline">{isCopied ? 'Copied' : 'Copy'}</span>
+              </button>
+
+              {!isStreaming && (
+                <button
+                  type="button"
+                  onClick={() => onRegenerate(msg.id)}
+                  aria-label="Regenerate response"
+                  className="tap-press min-h-[38px] px-2 py-1 rounded-lg inline-flex items-center gap-1 hover:text-slate-200 hover:bg-white/[0.05] cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Regenerate</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => onFork(msg.id)}
+                aria-label="Fork conversation from this message"
+                className="tap-press min-h-[38px] px-2 py-1 rounded-lg inline-flex items-center gap-1 hover:text-slate-200 hover:bg-white/[0.05] cursor-pointer"
+              >
+                <GitBranch className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Fork</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onSpeak(msg.id, answerText)}
+                aria-label={isSpeaking ? 'Stop native speech' : 'Speak response'}
+                className={`tap-press min-h-[38px] px-2 py-1 rounded-lg inline-flex items-center gap-1 hover:bg-white/[0.05] cursor-pointer ${
+                  isSpeaking ? 'text-cyan-400' : 'hover:text-slate-200'
+                }`}
+              >
+                <Volume2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </motion.article>
+    );
+  }
+);
+ChatMessageItem.displayName = 'ChatMessageItem';
+
 export const ChatCanvas: React.FC<ChatCanvasProps> = ({
+  conversationId,
   messages,
   streamingText,
   isStreaming,
@@ -120,6 +454,7 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
   const [attachNotice, setAttachNotice] = useState<string | null>(null);
   const [telemetryExpanded, setTelemetryExpanded] = useState(false);
   const [userScrolledUp, setUserScrolledUp] = useState(false);
+  const [isScrolledDown, setIsScrolledDown] = useState(false);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -130,6 +465,7 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const scrollRafRef = useRef<number | null>(null);
 
   const modelReady = isModelReady(loadedModel);
   const modelLoading = loadedModel?.status === 'loading';
@@ -139,18 +475,44 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
     [downloadedModels, hardware?.freeRamMb, gpuSettings]
   );
 
-  // Smart auto-scroll that respects manual user scroll-up
+  // Reset scroll lock & editing state when switching conversations
+  useEffect(() => {
+    setUserScrolledUp(false);
+    setEditingMsgId(null);
+    setEditDraft('');
+    const el = scrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+      setIsScrolledDown(el.scrollTop > 12);
+    }
+  }, [conversationId]);
+
+  // Smooth rAF-paced auto-scroll that respects manual user scroll-up
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || userScrolledUp) return;
-    el.scrollTop = el.scrollHeight;
+    if (scrollRafRef.current) {
+      window.cancelAnimationFrame(scrollRafRef.current);
+    }
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight;
+      setIsScrolledDown(el.scrollTop > 12);
+      scrollRafRef.current = null;
+    });
+    return () => {
+      if (scrollRafRef.current) {
+        window.cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
+    };
   }, [messages.length, streamingText, userScrolledUp]);
 
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    setUserScrolledUp(distanceFromBottom > 90);
+    setUserScrolledUp(distanceFromBottom > 96);
+    setIsScrolledDown(el.scrollTop > 12);
   };
 
   const jumpToBottom = () => {
@@ -229,7 +591,7 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
     }
   };
 
-  const handleCopyMessage = async (id: string, text: string) => {
+  const handleCopyMessage = useCallback(async (id: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(id);
@@ -237,21 +599,47 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
     } catch {
       // ignore
     }
-  };
+  }, []);
 
-  const handleSpeakMessage = (id: string, text: string) => {
-    if (speakingId === id) {
-      stopNativeSpeech();
-      setSpeakingId(null);
-      return;
-    }
-    const res = speakViaNativeHook(text);
-    if (res.started) {
-      setSpeakingId(id);
-    } else {
-      setAttachNotice('Native Android Text-to-Speech hook activates inside the Android APK container.');
-    }
-  };
+  const handleSpeakMessage = useCallback(
+    (id: string, text: string) => {
+      if (speakingId === id) {
+        stopNativeSpeech();
+        setSpeakingId(null);
+        return;
+      }
+      const res = speakViaNativeHook(text);
+      if (res.started) {
+        setSpeakingId(id);
+      } else {
+        setAttachNotice(
+          'Native Android Text-to-Speech hook activates inside the Android APK container.'
+        );
+      }
+    },
+    [speakingId]
+  );
+
+  const handleToggleThink = useCallback((id: string) => {
+    setOpenThinkIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  }, []);
+
+  const handleStartEdit = useCallback((id: string, content: string) => {
+    setEditingMsgId(id);
+    setEditDraft(content);
+  }, []);
+
+  const handleCancelEdit = useCallback(() => {
+    setEditingMsgId(null);
+  }, []);
+
+  const handleCommitEdit = useCallback(
+    (id: string, newText: string, msgAttachments: MessageAttachment[]) => {
+      onEditMessage(id, newText, msgAttachments);
+      setEditingMsgId(null);
+    },
+    [onEditMessage]
+  );
 
   const triggerInlineLoad = async (model: ModelCatalogItem) => {
     const quant = resolvePreferredQuant(model);
@@ -268,6 +656,11 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
   };
 
   const streamingParts = useMemo(() => splitThinkingContent(streamingText), [streamingText]);
+  const streamingAnswerHtml = useMemo(
+    () => (streamingParts.answer ? renderSafeMarkdown(streamingParts.answer) : ''),
+    [streamingParts.answer]
+  );
+
   const recommendedTier = hardware ? recommendTierForHardware(hardware) : 2;
   const presets: Array<{ key: SamplingPresetKey; label: string }> = [
     { key: 'fast', label: 'Fast' },
@@ -277,87 +670,111 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
   ];
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 min-w-0 w-full overflow-x-hidden relative bg-[#090A0F]">
+    <div className="flex-1 flex flex-col min-h-0 min-w-0 w-full overflow-x-hidden relative">
       {/* Error / Thermal Banners */}
-      {(errorBanner || thermalWarning) && (
-        <div className="px-3 sm:px-6 pt-2.5 space-y-2 shrink-0">
-          {errorBanner && (
-            <div
-              role="alert"
-              className="max-w-3xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-rose-500/12 border border-rose-500/30 text-xs text-rose-200 animate-reply-enter"
-            >
-              <div className="flex items-start gap-2 min-w-0">
-                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                <span className="leading-relaxed break-words">{errorBanner}</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {!modelReady && quickCandidate && (
+      <AnimatePresence>
+        {(errorBanner || thermalWarning) && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            className="px-3 sm:px-6 pt-2.5 space-y-2 shrink-0 z-10"
+          >
+            {errorBanner && (
+              <div
+                role="alert"
+                className="max-w-3xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-rose-500/12 border border-rose-500/30 text-xs text-rose-200"
+              >
+                <div className="flex items-start gap-2 min-w-0">
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span className="leading-relaxed break-words">{errorBanner}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {!modelReady && quickCandidate && (
+                    <button
+                      type="button"
+                      disabled={Boolean(loadingTargetId) || modelLoading}
+                      onClick={() => void triggerInlineLoad(quickCandidate.model)}
+                      className="tap-press min-h-[36px] px-3 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#05080D] text-xs font-semibold whitespace-nowrap cursor-pointer"
+                    >
+                      {loadingTargetId === quickCandidate.model.id || modelLoading
+                        ? 'Loading...'
+                        : hasPendingMessage
+                          ? `Load ${quickCandidate.model.name} & Send`
+                          : `Load ${quickCandidate.model.name}`}
+                    </button>
+                  )}
+                  {!modelReady && (
+                    <button
+                      type="button"
+                      onClick={onOpenModelHub}
+                      className="tap-press min-h-[36px] px-3 py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-white whitespace-nowrap cursor-pointer"
+                    >
+                      Model Hub
+                    </button>
+                  )}
                   <button
                     type="button"
-                    disabled={Boolean(loadingTargetId) || modelLoading}
-                    onClick={() => void triggerInlineLoad(quickCandidate.model)}
-                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-[#05080D] text-xs font-semibold whitespace-nowrap cursor-pointer"
+                    onClick={onDismissError}
+                    aria-label="Dismiss error alert"
+                    className="tap-press min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-rose-300 hover:text-white hover:bg-white/[0.08] cursor-pointer"
                   >
-                    {loadingTargetId === quickCandidate.model.id || modelLoading
-                      ? 'Loading...'
-                      : hasPendingMessage
-                      ? `Load ${quickCandidate.model.name} & Send`
-                      : `Load ${quickCandidate.model.name}`}
+                    <X className="w-4 h-4" />
                   </button>
-                )}
-                {!modelReady && (
-                  <button
-                    type="button"
-                    onClick={onOpenModelHub}
-                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-white whitespace-nowrap cursor-pointer"
-                  >
-                    Model Hub
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onDismissError}
-                  aria-label="Dismiss error alert"
-                  className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-rose-300 hover:text-white hover:bg-white/[0.08] cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                </div>
               </div>
-            </div>
-          )}
-          {thermalWarning && (
-            <div className="max-w-3xl mx-auto flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/12 border border-amber-500/30 text-xs text-amber-200">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-              <span className="break-words">{thermalWarning}</span>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+            {thermalWarning && (
+              <div className="max-w-3xl mx-auto flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/12 border border-amber-500/30 text-xs text-amber-200">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <span className="break-words">{thermalWarning}</span>
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Top Scroll-Depth Hairline Vignette */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-[#07080D]/80 to-transparent z-10 transition-opacity duration-200 ${
+          isScrolledDown ? 'opacity-100' : 'opacity-0'
+        }`}
+      />
 
       {/* Center Scrollable Conversation Viewport */}
       <div
         ref={scrollRef}
         onScroll={handleScroll}
         onClick={handleMarkdownClick}
-        className="flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-6 py-4 sm:py-5"
+        className="flex-1 overflow-y-auto overflow-x-hidden smooth-scroll px-3 sm:px-6 py-4 sm:py-6"
       >
         {messages.length === 0 && !isStreaming ? (
           <div className="max-w-2xl mx-auto pt-2 sm:pt-8 pb-6 space-y-5">
-            {/* Smart Empty State Card */}
-            <div className="rounded-2xl bg-[#12151E] border border-white/[0.08] p-4 sm:p-6 space-y-4">
+            {/* Smart Empty State Surface */}
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+              className="rounded-2xl studio-surface p-4 sm:p-6 space-y-4"
+            >
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5">
                 <div className="min-w-0">
-                  <h1 className="font-display text-lg sm:text-2xl font-semibold text-white tracking-tight">
-                    Offline Local AI Ready
-                  </h1>
-                  <p className="mt-1 text-xs sm:text-sm text-slate-400 leading-relaxed">
+                  <div className="flex items-center gap-2.5">
+                    <AssistantEmblem active={modelReady} />
+                    <h1 className="font-display text-lg sm:text-2xl font-semibold text-white tracking-tight">
+                      Offline Local AI Ready
+                    </h1>
+                  </div>
+                  <p className="mt-1.5 text-xs sm:text-sm text-slate-400 leading-relaxed">
                     {modelLoading && loadedModel
                       ? `Loading ${loadedModel.name} (${loadedModel.quant}) — ${loadedModel.stage} (${loadedModel.progressPct ?? 0}%)...`
                       : modelReady && loadedModel
-                      ? `${loadedModel.name} (${loadedModel.quant}) is loaded in ${loadedModel.backend.toUpperCase()} memory.`
-                      : downloadedModels.length > 0
-                      ? 'Downloaded models are stored offline. Tap Load Model beside one below, or send a prompt to auto-load.'
-                      : 'No GGUF model is downloaded yet. Load the starter model or browse the Level 1–4 Hub.'}
+                        ? `${loadedModel.name} (${loadedModel.quant}) is active in ${loadedModel.backend.toUpperCase()} memory.`
+                        : downloadedModels.length > 0
+                          ? 'Downloaded models are stored offline. Tap Load Model beside one below, or send a prompt to auto-load.'
+                          : 'No GGUF model is downloaded yet. Load the starter model or browse the Level 1–4 Hub.'}
                   </p>
                 </div>
 
@@ -365,7 +782,7 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
                   <button
                     type="button"
                     onClick={onOpenModelHub}
-                    className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-xs font-medium text-cyan-300 whitespace-nowrap shrink-0 cursor-pointer"
+                    className="tap-press min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] text-xs font-medium text-cyan-300 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <HardDriveDownload className="w-3.5 h-3.5" />
                     Switch Model
@@ -376,14 +793,18 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
                       type="button"
                       disabled={modelLoading}
                       onClick={onQuickLoadStarter}
-                      className="min-h-[44px] px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-[#05080D] text-xs font-semibold whitespace-nowrap disabled:opacity-50 cursor-pointer"
+                      className="tap-press min-h-[44px] px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#05080D] text-xs font-semibold whitespace-nowrap disabled:opacity-50 cursor-pointer"
                     >
-                      {modelLoading ? 'Loading...' : downloadedModels.length > 0 ? 'Quick Load Best' : 'Load Starter Model'}
+                      {modelLoading
+                        ? 'Loading...'
+                        : downloadedModels.length > 0
+                          ? 'Quick Load Best'
+                          : 'Load Starter Model'}
                     </button>
                     <button
                       type="button"
                       onClick={onOpenModelHub}
-                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-xs font-medium text-slate-200 whitespace-nowrap cursor-pointer"
+                      className="tap-press min-h-[44px] px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] text-xs font-medium text-slate-200 whitespace-nowrap cursor-pointer"
                     >
                       Model Hub
                     </button>
@@ -391,13 +812,13 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
                 )}
               </div>
 
-              {/* Downloaded Models Quick-Load List Inside Empty State */}
+              {/* Downloaded Models Quick-Load List (Hairline-Divided, No Nested Cards) */}
               {!modelReady && downloadedModels.length > 0 && (
-                <div className="pt-3 border-t border-white/[0.06] space-y-2">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-                    Downloaded on Device ({downloadedModels.length})
+                <div className="pt-3 border-t border-white/[0.06]">
+                  <div className="text-xs font-medium text-slate-400 mb-2">
+                    Downloaded on device · {downloadedModels.length}
                   </div>
-                  <div className="space-y-2">
+                  <div className="divide-y divide-white/[0.06]">
                     {downloadedModels.slice(0, 3).map((model) => {
                       const quant = resolvePreferredQuant(model);
                       const isLoadingThis =
@@ -406,21 +827,21 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
                       return (
                         <div
                           key={`empty-dl-${model.id}`}
-                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#090A0F] border border-white/[0.07]"
+                          className="flex items-center justify-between gap-2.5 py-2.5 first:pt-1 last:pb-0"
                         >
                           <div className="min-w-0">
                             <div className="text-xs sm:text-sm font-medium text-white truncate">
                               {model.name}
                             </div>
-                            <div className="text-[11px] font-mono text-slate-400 tabular-nums">
-                              L{model.tier} · {model.parameters} · {quant}
+                            <div className="text-[11px] font-mono text-slate-400 tabular-nums mt-0.5">
+                              Level {model.tier} · {model.parameters} · {quant}
                             </div>
                           </div>
                           <button
                             type="button"
                             disabled={isLoadingThis || modelLoading}
                             onClick={() => void triggerInlineLoad(model)}
-                            className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500 hover:text-[#05080D] border border-cyan-500/30 text-cyan-300 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors disabled:opacity-50 cursor-pointer"
+                            className="tap-press min-h-[40px] px-3.5 py-1.5 rounded-xl bg-cyan-500/14 hover:bg-cyan-400 hover:text-[#05080D] border border-cyan-500/30 text-cyan-300 text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
                           >
                             {isLoadingThis ? 'Loading...' : 'Load Model'}
                           </button>
@@ -432,7 +853,7 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
               )}
 
               <div className="pt-3 border-t border-white/[0.06] flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] sm:text-xs text-slate-400 font-mono tabular-nums">
-                <span>Hardware Tier: Level {recommendedTier}</span>
+                <span>Hardware Tier · Level {recommendedTier}</span>
                 <span aria-hidden="true">·</span>
                 <span>
                   {hardware
@@ -441,387 +862,211 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  Backend: {(gpuSettings?.backend ?? 'vulkan').toUpperCase()} ·{' '}
+                  {(gpuSettings?.backend ?? 'vulkan').toUpperCase()} ·{' '}
                   {gpuSettings?.kvCacheType ?? 'Q8_0'} KV
                 </span>
               </div>
-            </div>
+            </motion.div>
 
             {/* Quick-Start Capability Prompts */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {STARTER_PROMPTS.map((item) => (
-                <button
+              {STARTER_PROMPTS.map((item, idx) => (
+                <motion.button
                   key={item.title}
                   type="button"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.22,
+                    delay: 0.04 + idx * 0.035,
+                    ease: [0.16, 1, 0.3, 1],
+                  }}
                   onClick={() => {
                     if (!isStreaming) {
                       onSendMessage(item.prompt, []);
                     }
                   }}
-                  className="text-left rounded-2xl bg-[#12151E] hover:bg-[#171B26] border border-white/[0.08] hover:border-white/[0.14] p-4 transition-all duration-150 cursor-pointer"
+                  className="group text-left rounded-2xl studio-surface-interactive p-4 cursor-pointer"
                 >
-                  <div className="text-sm font-semibold text-white">{item.title}</div>
-                  <p className="mt-1 text-xs text-slate-400 line-clamp-2 leading-relaxed">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-white">{item.title}</span>
+                    <ArrowUpRight className="w-4 h-4 text-slate-500 group-hover:text-cyan-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all duration-150 shrink-0" />
+                  </div>
+                  <p className="mt-1.5 text-xs text-slate-400 line-clamp-2 leading-relaxed">
                     {item.prompt}
                   </p>
-                </button>
+                </motion.button>
               ))}
             </div>
           </div>
         ) : (
-          <div className="max-w-3xl mx-auto space-y-5 sm:space-y-6 pb-4">
-            {messages.map((msg) => {
-              if (msg.role === 'user') {
-                const isEditing = editingMsgId === msg.id;
-                const parentKey = msg.parentId ?? 'root';
-                return (
-                  <div key={msg.id} className="flex flex-col items-end gap-1.5 animate-user-enter">
-                    <div className="w-full max-w-[88%] sm:max-w-[78%] rounded-2xl bg-[#171B26] border border-white/[0.09] px-4 py-3 text-sm text-slate-100 shadow-sm">
-                      {isEditing ? (
-                        <div className="space-y-2.5">
-                          <label htmlFor={`edit-${msg.id}`} className="sr-only">
-                            Edit prompt message
-                          </label>
-                          <textarea
-                            id={`edit-${msg.id}`}
-                            value={editDraft}
-                            onChange={(e) => setEditDraft(e.target.value)}
-                            rows={3}
-                            className="w-full rounded-xl bg-[#090A0F] border border-white/[0.12] p-2.5 text-sm text-white focus:outline-none focus:border-cyan-500/60"
-                          />
-                          <div className="flex items-center justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setEditingMsgId(null)}
-                              className="min-h-[36px] px-3 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-white/[0.06] cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (editDraft.trim()) {
-                                  onEditMessage(msg.id, editDraft.trim(), msg.attachments);
-                                  setEditingMsgId(null);
-                                }
-                              }}
-                              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-[#05080D] text-xs font-semibold cursor-pointer"
-                            >
-                              Save &amp; Branch
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <>
-                          {msg.attachments.length > 0 && (
-                            <div className="mb-2 flex flex-wrap gap-1.5 text-xs text-cyan-300 font-mono">
-                              {msg.attachments.map((att, i) => (
-                                <span key={`${att.name}-${i}`} className="inline-flex items-center gap-1">
-                                  <Paperclip className="w-3 h-3" />
-                                  {att.name} ({formatBytes(att.sizeBytes)})
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                          <div className="whitespace-pre-wrap leading-relaxed break-words">
-                            {msg.content}
-                          </div>
-                        </>
-                      )}
-                    </div>
+          <div className="max-w-3xl mx-auto space-y-6 sm:space-y-7 pb-6">
+            {messages.map((msg) => (
+              <ChatMessageItem
+                key={msg.id}
+                msg={msg}
+                isStreaming={isStreaming}
+                isEditing={editingMsgId === msg.id}
+                editDraft={editingMsgId === msg.id ? editDraft : ''}
+                isThinkOpen={openThinkIds[msg.id] ?? false}
+                isCopied={copiedId === msg.id}
+                isSpeaking={speakingId === msg.id}
+                onStartEdit={handleStartEdit}
+                onEditDraftChange={setEditDraft}
+                onCancelEdit={handleCancelEdit}
+                onCommitEdit={handleCommitEdit}
+                onSwitchBranch={onSwitchBranch}
+                onToggleThink={handleToggleThink}
+                onCopy={handleCopyMessage}
+                onRegenerate={onRegenerate}
+                onFork={onForkConversation}
+                onSpeak={handleSpeakMessage}
+              />
+            ))}
 
-                    {/* User Branch Switcher & Edit */}
-                    <div className="flex items-center gap-2 text-xs text-slate-500">
-                      {msg.siblingCount > 1 && (
-                        <div className="inline-flex items-center gap-1 font-mono tabular-nums text-slate-400">
-                          <button
-                            type="button"
-                            disabled={msg.branchIndex === 0}
-                            onClick={() => onSwitchBranch(parentKey, msg.branchIndex - 1)}
-                            aria-label="Previous prompt branch"
-                            className="p-1.5 hover:text-white disabled:opacity-30 cursor-pointer"
-                          >
-                            <ChevronLeft className="w-3.5 h-3.5" />
-                          </button>
-                          <span>
-                            {msg.branchIndex + 1}/{msg.siblingCount}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={msg.branchIndex >= msg.siblingCount - 1}
-                            onClick={() => onSwitchBranch(parentKey, msg.branchIndex + 1)}
-                            aria-label="Next prompt branch"
-                            className="p-1.5 hover:text-white disabled:opacity-30 cursor-pointer"
-                          >
-                            <ChevronRight className="w-3.5 h-3.5" />
-                          </button>
+            {/* Live Streaming Assistant Reply with GPU-composited Animations */}
+            {isStreaming && (
+              <motion.article
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                className="space-y-2.5 min-w-0"
+                aria-live="polite"
+              >
+                <div className="flex items-center gap-2 text-xs text-slate-400">
+                  <AssistantEmblem active />
+                  <span className="font-medium text-cyan-200 truncate">
+                    {loadedModel?.name || 'Local GGUF'}
+                  </span>
+                  <span className="font-mono tabular-nums text-[11px] text-slate-400">
+                    ·{' '}
+                    {telemetry.decodeTokPerSec > 0
+                      ? `${telemetry.decodeTokPerSec.toFixed(1)} tok/s`
+                      : 'prefilling'}
+                  </span>
+                </div>
+
+                <div className="pl-0 sm:pl-8 space-y-2.5 min-w-0">
+                  {(streamingParts.thinking || streamingParts.isThinkingOpen) && (
+                    <div className="rounded-xl studio-surface border-cyan-500/25 overflow-hidden relative">
+                      {streamingParts.isThinkingOpen && (
+                        <div className="h-[2px] w-full overflow-hidden bg-white/[0.04]">
+                          <div className="h-full w-1/2 bg-gradient-to-r from-transparent via-cyan-400 to-transparent thinking-sweep" />
                         </div>
                       )}
-                      {!isEditing && !isStreaming && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingMsgId(msg.id);
-                            setEditDraft(msg.content);
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:text-slate-200 hover:bg-white/[0.04] cursor-pointer"
-                        >
-                          <Pencil className="w-3 h-3" />
-                          Edit
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              }
-
-              // Assistant Message
-              const parts = splitThinkingContent(msg.content);
-              const thinkingBody = msg.thinkingContent || parts.thinking;
-              const isThinkOpen = openThinkIds[msg.id] ?? false;
-              const parentKey = msg.parentId ?? 'root';
-
-              return (
-                <article key={msg.id} className="space-y-2.5 animate-reply-enter min-w-0">
-                  {thinkingBody && (
-                    <div className="rounded-xl bg-[#12151E] border border-white/[0.08] overflow-hidden">
-                      <button
-                        type="button"
-                        aria-expanded={isThinkOpen}
-                        onClick={() =>
-                          setOpenThinkIds((prev) => ({ ...prev, [msg.id]: !isThinkOpen }))
-                        }
-                        className="w-full min-h-[40px] px-3.5 py-2 flex items-center justify-between text-xs font-medium text-slate-300 hover:bg-white/[0.03] transition-colors cursor-pointer"
-                      >
-                        <span className="font-mono tabular-nums">
-                          Reasoning trace · {msg.thinkingMs ? `${(msg.thinkingMs / 1000).toFixed(2)}s` : 'verified'}
+                      <div className="px-3.5 py-2 flex items-center justify-between text-xs font-mono text-cyan-300">
+                        <span>
+                          {streamingParts.isThinkingOpen
+                            ? 'Synthesizing reasoning trace...'
+                            : 'Reasoning trace complete'}
                         </span>
-                        <ChevronDown
-                          className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
-                            isThinkOpen ? 'rotate-180' : ''
-                          }`}
-                        />
-                      </button>
-                      {isThinkOpen && (
-                        <div className="px-3.5 pb-3 pt-2 border-t border-white/[0.06] text-xs text-slate-400 whitespace-pre-wrap leading-relaxed font-mono animate-reply-enter">
-                          {thinkingBody}
+                        <span className="text-[11px] text-slate-400 tabular-nums">
+                          {telemetry.decodeTokPerSec > 0
+                            ? `${telemetry.decodeTokPerSec.toFixed(1)} tok/s`
+                            : 'active'}
+                        </span>
+                      </div>
+                      {streamingParts.thinking && (
+                        <div className="px-3.5 pb-3 text-xs text-slate-400 whitespace-pre-wrap leading-relaxed font-mono">
+                          {streamingParts.thinking}
                         </div>
                       )}
                     </div>
                   )}
 
-                  <div
-                    className="markdown-body"
-                    dangerouslySetInnerHTML={{ __html: renderSafeMarkdown(parts.answer || msg.content) }}
-                  />
-
-                  {/* Unboxed Metadata & Action Controls */}
-                  <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                    <div className="font-mono tabular-nums flex flex-wrap items-center gap-1.5">
-                      <span className="text-slate-400">{msg.modelName || 'Local GGUF'}</span>
-                      {msg.tokPerSec > 0 && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>{msg.tokPerSec} tok/s</span>
-                        </>
-                      )}
-                      {msg.ttftMs > 0 && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>{msg.ttftMs}ms TTFT</span>
-                        </>
-                      )}
-                      {msg.tokensGenerated > 0 && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>{msg.tokensGenerated} tok</span>
-                        </>
-                      )}
+                  {streamingAnswerHtml ? (
+                    <div className="relative">
+                      <div
+                        className="markdown-body"
+                        dangerouslySetInnerHTML={{ __html: streamingAnswerHtml }}
+                      />
+                      <div className="mt-1.5 flex items-center gap-2 text-[11px] font-mono text-slate-400 tabular-nums">
+                        <span className="stream-caret" aria-hidden="true" />
+                        <span>
+                          Generating · {telemetry.decodeTokPerSec.toFixed(1)} tok/s
+                        </span>
+                      </div>
                     </div>
-
-                    <div className="flex items-center gap-1">
-                      {msg.siblingCount > 1 && (
-                        <div className="inline-flex items-center gap-1 mr-1 font-mono tabular-nums text-slate-300">
-                          <button
-                            type="button"
-                            disabled={msg.branchIndex === 0}
-                            onClick={() => onSwitchBranch(parentKey, msg.branchIndex - 1)}
-                            aria-label="Previous response branch"
-                            className="p-1.5 hover:text-white disabled:opacity-30 cursor-pointer"
-                          >
-                            <ChevronLeft className="w-3.5 h-3.5" />
-                          </button>
-                          <span>
-                            {msg.branchIndex + 1}/{msg.siblingCount}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={msg.branchIndex >= msg.siblingCount - 1}
-                            onClick={() => onSwitchBranch(parentKey, msg.branchIndex + 1)}
-                            aria-label="Next response branch"
-                            className="p-1.5 hover:text-white disabled:opacity-30 cursor-pointer"
-                          >
-                            <ChevronRight className="w-3.5 h-3.5" />
-                          </button>
+                  ) : (
+                    !streamingParts.isThinkingOpen && (
+                      <div className="inline-flex items-center gap-3 px-3.5 py-2.5 rounded-xl studio-surface">
+                        <div className="flex items-end gap-1 h-4" aria-hidden="true">
+                          <span
+                            className="w-1 h-4 rounded-full bg-cyan-400 prefill-wave-bar"
+                            style={{ animationDelay: '0ms' }}
+                          />
+                          <span
+                            className="w-1 h-4 rounded-full bg-cyan-300 prefill-wave-bar"
+                            style={{ animationDelay: '130ms' }}
+                          />
+                          <span
+                            className="w-1 h-4 rounded-full bg-cyan-400 prefill-wave-bar"
+                            style={{ animationDelay: '260ms' }}
+                          />
+                          <span
+                            className="w-1 h-4 rounded-full bg-emerald-400 prefill-wave-bar"
+                            style={{ animationDelay: '390ms' }}
+                          />
                         </div>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => handleCopyMessage(msg.id, parts.answer || msg.content)}
-                        aria-label="Copy response markdown"
-                        className="min-h-[38px] px-2 py-1 rounded-lg inline-flex items-center gap-1 hover:text-slate-200 hover:bg-white/[0.05] transition-colors cursor-pointer"
-                      >
-                        {copiedId === msg.id ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                        <span className="hidden sm:inline">{copiedId === msg.id ? 'Copied' : 'Copy'}</span>
-                      </button>
-
-                      {!isStreaming && (
-                        <button
-                          type="button"
-                          onClick={() => onRegenerate(msg.id)}
-                          aria-label="Regenerate response"
-                          className="min-h-[38px] px-2 py-1 rounded-lg inline-flex items-center gap-1 hover:text-slate-200 hover:bg-white/[0.05] transition-colors cursor-pointer"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" />
-                          <span className="hidden sm:inline">Regenerate</span>
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => onForkConversation(msg.id)}
-                        aria-label="Fork conversation from this message"
-                        className="min-h-[38px] px-2 py-1 rounded-lg inline-flex items-center gap-1 hover:text-slate-200 hover:bg-white/[0.05] transition-colors cursor-pointer"
-                      >
-                        <GitBranch className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Fork</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleSpeakMessage(msg.id, parts.answer || msg.content)}
-                        aria-label={speakingId === msg.id ? 'Stop native speech' : 'Speak response'}
-                        className={`min-h-[38px] px-2 py-1 rounded-lg inline-flex items-center gap-1 hover:bg-white/[0.05] transition-colors cursor-pointer ${
-                          speakingId === msg.id ? 'text-cyan-400' : 'hover:text-slate-200'
-                        }`}
-                      >
-                        <Volume2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-
-            {/* Live Streaming Assistant Bubble with GPU-composited Animations */}
-            {isStreaming && (
-              <article className="space-y-2.5 animate-reply-enter min-w-0" aria-live="polite">
-                {(streamingParts.thinking || streamingParts.isThinkingOpen) && (
-                  <div className="rounded-xl bg-[#12151E] border border-cyan-500/25 overflow-hidden relative">
-                    {streamingParts.isThinkingOpen && (
-                      <div className="h-[2px] w-full overflow-hidden bg-white/[0.04]">
-                        <div className="h-full w-1/2 bg-gradient-to-r from-transparent via-cyan-400 to-transparent thinking-sweep" />
+                        <span className="text-xs font-mono text-slate-300 tabular-nums">
+                          Prefilling prompt KV-cache ({telemetry.ttftMs || '...'}ms)...
+                        </span>
                       </div>
-                    )}
-                    <div className="px-3.5 py-2 flex items-center justify-between text-xs font-mono text-cyan-300">
-                      <span>
-                        {streamingParts.isThinkingOpen ? 'Synthesizing reasoning trace...' : 'Reasoning trace complete'}
-                      </span>
-                      <span className="text-[11px] text-slate-400 tabular-nums">
-                        {telemetry.decodeTokPerSec > 0 ? `${telemetry.decodeTokPerSec.toFixed(1)} tok/s` : 'active'}
-                      </span>
-                    </div>
-                    {streamingParts.thinking && (
-                      <div className="px-3.5 pb-3 text-xs text-slate-400 whitespace-pre-wrap leading-relaxed font-mono">
-                        {streamingParts.thinking}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {streamingParts.answer ? (
-                  <div className="relative">
-                    <div
-                      className="markdown-body"
-                      dangerouslySetInnerHTML={{ __html: renderSafeMarkdown(streamingParts.answer) }}
-                    />
-                    <div className="mt-1.5 flex items-center gap-2 text-[11px] font-mono text-slate-400 tabular-nums">
-                      <span className="stream-caret" aria-hidden="true" />
-                      <span>
-                        {loadedModel?.name || 'Local GGUF'} · {telemetry.decodeTokPerSec.toFixed(1)} tok/s
-                      </span>
-                    </div>
-                  </div>
-                ) : (
-                  !streamingParts.isThinkingOpen && (
-                    <div className="inline-flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-[#12151E] border border-white/[0.08]">
-                      <div className="flex items-end gap-1 h-4" aria-hidden="true">
-                        <span
-                          className="w-1 h-4 rounded-full bg-cyan-400 prefill-wave-bar"
-                          style={{ animationDelay: '0ms' }}
-                        />
-                        <span
-                          className="w-1 h-4 rounded-full bg-cyan-300 prefill-wave-bar"
-                          style={{ animationDelay: '140ms' }}
-                        />
-                        <span
-                          className="w-1 h-4 rounded-full bg-cyan-400 prefill-wave-bar"
-                          style={{ animationDelay: '280ms' }}
-                        />
-                        <span
-                          className="w-1 h-4 rounded-full bg-emerald-400 prefill-wave-bar"
-                          style={{ animationDelay: '420ms' }}
-                        />
-                      </div>
-                      <span className="text-xs font-mono text-slate-300 tabular-nums">
-                        Prefilling prompt KV-cache ({telemetry.ttftMs || '...'}ms)...
-                      </span>
-                    </div>
-                  )
-                )}
-              </article>
+                    )
+                  )}
+                </div>
+              </motion.article>
             )}
           </div>
         )}
       </div>
 
-      {/* Floating Jump to Bottom */}
-      {userScrolledUp && (
-        <button
-          type="button"
-          onClick={jumpToBottom}
-          aria-label="Jump to bottom of conversation"
-          className="animate-user-enter absolute right-3 sm:right-5 bottom-32 z-20 min-h-[40px] px-3 py-2 rounded-full bg-[#171B26] border border-white/[0.14] text-xs font-medium text-white shadow-xl flex items-center gap-1.5 hover:bg-[#1E2333] cursor-pointer"
-        >
-          <ArrowDown className="w-3.5 h-3.5" />
-          Jump to bottom
-        </button>
-      )}
+      {/* Floating Jump to Bottom with Spring Pop-in */}
+      <AnimatePresence>
+        {userScrolledUp && (
+          <motion.button
+            type="button"
+            initial={{ opacity: 0, y: 12, scale: 0.92 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.92 }}
+            transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+            onClick={jumpToBottom}
+            aria-label="Jump to bottom of conversation"
+            className="tap-press absolute right-3 sm:right-5 bottom-32 z-20 min-h-[40px] px-3.5 py-2 rounded-full bg-[#161A26]/95 backdrop-blur-xl border border-white/[0.14] text-xs font-medium text-white shadow-[0_14px_34px_-10px_rgba(0,0,0,0.85)] flex items-center gap-1.5 hover:bg-[#1D2232] cursor-pointer"
+          >
+            <ArrowDown className="w-3.5 h-3.5 text-cyan-300" />
+            <span>{isStreaming ? 'New reply' : 'Jump to bottom'}</span>
+          </motion.button>
+        )}
+      </AnimatePresence>
 
-      {/* Bottom Composer & Compact Live Telemetry HUD (<=15% sticky height on mobile) */}
-      <div className="shrink-0 px-3 sm:px-6 pb-safe pt-1.5 bg-[#090A0F]/95 border-t border-white/[0.06]">
+      {/* Bottom Composer & Compact Live Telemetry HUD */}
+      <div className="shrink-0 px-3 sm:px-6 pb-2 sm:pb-safe pt-1.5 bg-[#07080D]/95 backdrop-blur-xl border-t border-white/[0.06]">
         <div className="max-w-3xl mx-auto space-y-1.5">
-          {/* Single-Row Telemetry & Quick Presets Bar */}
-          <div className="flex items-center justify-between gap-2 text-xs min-w-0">
+          {/* Single-Row Telemetry & Sliding Preset Strip */}
+          <div className="flex items-center justify-between gap-1.5 sm:gap-2 text-xs min-w-0">
             <button
               type="button"
               onClick={() => setTelemetryExpanded((v) => !v)}
               aria-expanded={telemetryExpanded}
-              className="min-h-[30px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#12151E] hover:bg-[#171B26] border border-white/[0.08] text-slate-300 font-mono tabular-nums whitespace-nowrap shrink-0 cursor-pointer"
+              className="tap-press min-h-[28px] inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-lg bg-[#10131C] hover:bg-[#161B28] border border-white/[0.08] text-[11px] sm:text-xs text-slate-300 font-mono tabular-nums whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Cpu className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <Cpu className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyan-400 shrink-0" />
               <span>{telemetry.decodeTokPerSec.toFixed(1)} tok/s</span>
               <span className="hidden sm:inline text-slate-500">·</span>
               <span className="hidden sm:inline">
                 {telemetry.contextUsed.toLocaleString()}/{telemetry.contextMax.toLocaleString()} ctx
               </span>
-              <span className="text-slate-500">·</span>
-              <span>{telemetry.deviceTempC}°C</span>
-              {telemetryExpanded ? <ChevronDown className="w-3 h-3 shrink-0" /> : <ChevronUp className="w-3 h-3 shrink-0" />}
+              <span className="hidden sm:inline text-slate-500">·</span>
+              <span className="hidden sm:inline">{telemetry.deviceTempC}°C</span>
+              {telemetryExpanded ? (
+                <ChevronDown className="w-3 h-3 shrink-0" />
+              ) : (
+                <ChevronUp className="w-3 h-3 shrink-0" />
+              )}
             </button>
 
-            <div className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto min-w-0">
+            <div className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto no-scrollbar min-w-0">
               {presets.map((p) => {
                 const active = params.preset === p.key;
                 return (
@@ -829,65 +1074,82 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
                     key={p.key}
                     type="button"
                     onClick={() => onSelectPreset(p.key)}
-                    className={`min-h-[30px] px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-cyan-500/20 text-cyan-300'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
+                    className={`tap-press relative min-h-[28px] px-2 sm:px-2.5 py-0.5 rounded-lg text-[11px] sm:text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+                      active ? 'text-cyan-200' : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {p.label}
+                    {active && (
+                      <motion.span
+                        layoutId="chat-preset-pill"
+                        transition={{ type: 'spring', stiffness: 500, damping: 36 }}
+                        className="absolute inset-0 rounded-lg bg-cyan-500/15 border border-cyan-500/25"
+                      />
+                    )}
+                    <span className="relative z-10">{p.label}</span>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {telemetryExpanded && (
-            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 p-2.5 rounded-xl bg-[#12151E] border border-white/[0.08] text-[11px] font-mono tabular-nums animate-reply-enter">
-              <div>
-                <div className="text-slate-500">Decode</div>
-                <div className="text-slate-100 font-medium">{telemetry.decodeTokPerSec} tok/s</div>
-              </div>
-              <div>
-                <div className="text-slate-500">Prefill</div>
-                <div className="text-slate-100 font-medium">{telemetry.prefillTokPerSec} tok/s</div>
-              </div>
-              <div>
-                <div className="text-slate-500">TTFT</div>
-                <div className="text-slate-100 font-medium">{telemetry.ttftMs} ms</div>
-              </div>
-              <div>
-                <div className="text-slate-500">Context</div>
-                <div className="text-slate-100 font-medium">
-                  {telemetry.contextUsed}/{telemetry.contextMax}
+          <AnimatePresence initial={false}>
+            {telemetryExpanded && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                className="overflow-hidden"
+              >
+                <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 p-2.5 rounded-xl studio-surface text-[11px] font-mono tabular-nums">
+                  <div>
+                    <div className="text-slate-500">Decode</div>
+                    <div className="text-slate-100 font-medium">{telemetry.decodeTokPerSec} tok/s</div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500">Prefill</div>
+                    <div className="text-slate-100 font-medium">
+                      {telemetry.prefillTokPerSec} tok/s
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500">TTFT</div>
+                    <div className="text-slate-100 font-medium">{telemetry.ttftMs} ms</div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500">Context</div>
+                    <div className="text-slate-100 font-medium">
+                      {telemetry.contextUsed}/{telemetry.contextMax}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500">Active RAM</div>
+                    <div className="text-slate-100 font-medium">
+                      {formatMbToGb(telemetry.activeRamMb)} / {formatMbToGb(telemetry.totalRamMb)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500">Thermal</div>
+                    <div
+                      className={`font-medium ${
+                        telemetry.deviceTempC >= 43 ? 'text-amber-400' : 'text-emerald-400'
+                      }`}
+                    >
+                      {telemetry.deviceTempC}°C ({telemetry.thermalStatus})
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <div>
-                <div className="text-slate-500">Active RAM</div>
-                <div className="text-slate-100 font-medium">
-                  {formatMbToGb(telemetry.activeRamMb)} / {formatMbToGb(telemetry.totalRamMb)}
-                </div>
-              </div>
-              <div>
-                <div className="text-slate-500">Thermal</div>
-                <div
-                  className={`font-medium ${
-                    telemetry.deviceTempC >= 43 ? 'text-amber-400' : 'text-emerald-400'
-                  }`}
-                >
-                  {telemetry.deviceTempC}°C ({telemetry.thermalStatus})
-                </div>
-              </div>
-            </div>
-          )}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {attachNotice && (
-            <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#12151E] border border-white/[0.08] text-xs text-slate-300">
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg studio-surface text-xs text-slate-300">
               <span className="break-words">{attachNotice}</span>
               <button
                 type="button"
                 onClick={() => setAttachNotice(null)}
-                className="text-slate-400 hover:text-white shrink-0 cursor-pointer"
+                className="tap-press text-slate-400 hover:text-white shrink-0 cursor-pointer"
                 aria-label="Dismiss attachment notice"
               >
                 <X className="w-3.5 h-3.5" />
@@ -900,7 +1162,7 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
               {attachments.map((att, idx) => (
                 <div
                   key={`${att.name}-${idx}`}
-                  className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#171B26] border border-white/[0.08] text-xs text-slate-200 font-mono"
+                  className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#161A26] border border-white/[0.08] text-xs text-slate-200 font-mono"
                 >
                   <Paperclip className="w-3 h-3 text-cyan-400" />
                   <span className="truncate max-w-[160px]">{att.name}</span>
@@ -908,7 +1170,7 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
                     type="button"
                     onClick={() => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
                     aria-label={`Remove attachment ${att.name}`}
-                    className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                    className="tap-press text-slate-400 hover:text-rose-400 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -917,8 +1179,8 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
             </div>
           )}
 
-          {/* Main Input Pill */}
-          <div className="flex items-end gap-2 rounded-2xl bg-[#12151E] border border-white/[0.1] focus-within:border-cyan-500/60 p-1.5 sm:p-2 min-w-0 transition-colors">
+          {/* Main Input Capsule */}
+          <div className="flex items-end gap-1.5 sm:gap-2 rounded-2xl bg-[#10131C]/95 border border-white/[0.09] focus-within:border-cyan-500/55 shadow-[0_8px_30px_-14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.05)] p-1.5 sm:p-2 min-w-0 transition-colors">
             <input
               ref={fileInputRef}
               type="file"
@@ -932,7 +1194,7 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
               onClick={() => fileInputRef.current?.click()}
               aria-label="Attach local file context"
               title="Attach local .txt, .py, .js, .md, or .pdf context"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-white/[0.06] shrink-0 cursor-pointer"
+              className="tap-press min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-white/[0.06] shrink-0 cursor-pointer"
             >
               <Plus className="w-5 h-5" />
             </button>
@@ -960,29 +1222,31 @@ export const ChatCanvas: React.FC<ChatCanvasProps> = ({
                 modelReady && loadedModel
                   ? `Message ${loadedModel.name}...`
                   : downloadedModels.length > 0
-                  ? 'Type a prompt (auto-loads model)...'
-                  : 'Load a GGUF model to chat...'
+                    ? 'Type a prompt (auto-loads model)...'
+                    : 'Load a GGUF model to chat...'
               }
               className="flex-1 min-w-0 bg-transparent py-2.5 px-1 text-sm text-white placeholder:text-slate-500 placeholder:truncate focus:outline-none resize-none max-h-[140px]"
             />
 
             {isStreaming ? (
               <button
+                key="stop-btn"
                 type="button"
                 onClick={onStopGeneration}
                 aria-label="Stop generation"
-                className="min-h-[44px] min-w-[44px] px-3 flex items-center justify-center gap-1.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-semibold shrink-0 cursor-pointer"
+                className="tap-press min-h-[44px] min-w-[44px] px-3 flex items-center justify-center gap-1.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-semibold shrink-0 cursor-pointer"
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
                 <span className="hidden sm:inline">Stop</span>
               </button>
             ) : (
               <button
+                key="send-btn"
                 type="button"
                 onClick={handleSubmit}
                 disabled={!composerText.trim() && attachments.length === 0}
                 aria-label="Send message"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:bg-white/[0.06] disabled:text-slate-500 text-[#05080D] transition-colors shrink-0 cursor-pointer"
+                className="tap-press min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:bg-white/[0.06] disabled:text-slate-500 text-[#05080D] shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] disabled:shadow-none shrink-0 cursor-pointer"
               >
                 <Send className="w-4 h-4" />
               </button>

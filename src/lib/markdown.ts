@@ -63,13 +63,13 @@ const markedInstance = new Marked({
       const displayLang = escapeHtml(language || 'code');
 
       return `
-        <div class="my-3 rounded-xl overflow-hidden border border-white/10 bg-[#0B0D14]">
-          <div class="flex items-center justify-between px-3.5 py-2 bg-[#141824] border-b border-white/8 text-xs text-slate-400">
+        <div class="my-3.5 rounded-xl overflow-hidden border border-white/[0.08] bg-[#0A0C12] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+          <div class="flex items-center justify-between px-3.5 py-2 bg-[#121622] border-b border-white/[0.06] text-xs text-slate-400">
             <span class="font-mono font-medium text-slate-300">${displayLang}</span>
             <button
               type="button"
               data-copy-code="${encodedRaw}"
-              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              class="tap-press inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.08] cursor-pointer"
               aria-label="Copy ${displayLang} code block"
             >
               Copy code

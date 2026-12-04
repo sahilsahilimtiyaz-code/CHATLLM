@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -11,6 +12,7 @@ import {
   Pause,
   Play,
   Power,
+  RotateCcw,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -39,6 +41,11 @@ import {
 } from '../lib/hardwareRules';
 import { openAndroidSafGgufPicker } from '../lib/androidBridge';
 
+interface LoadResult {
+  ok: boolean;
+  error?: string;
+}
+
 interface ModelHubViewProps {
   models: ModelCatalogItem[];
   downloads: DownloadTask[];
@@ -50,8 +57,9 @@ interface ModelHubViewProps {
   onSearchModels: (query: string) => void;
   onStartDownload: (modelId: string, quant: string, overrideOom?: boolean) => Promise<void>;
   onControlDownload: (downloadId: string, action: 'pause' | 'resume' | 'cancel') => Promise<void>;
-  onLoadModel: (modelId: string, quant: string, overrideOom?: boolean) => Promise<boolean | void>;
-  onLoadAndChat: (modelId: string, quant: string, overrideOom?: boolean) => Promise<void>;
+  onLoadModel: (modelId: string, quant: string, overrideOom?: boolean) => Promise<LoadResult>;
+  onLoadAndChat: (modelId: string, quant: string, overrideOom?: boolean) => Promise<LoadResult>;
+  onOpenChat: () => void;
   onUnloadModel: () => Promise<void>;
   onDeleteModel: (modelId: string) => Promise<void>;
   onImportLocalGguf: (payload: {
@@ -75,6 +83,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
   onControlDownload,
   onLoadModel,
   onLoadAndChat,
+  onOpenChat,
   onUnloadModel,
   onDeleteModel,
   onImportLocalGguf,
@@ -206,21 +215,22 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
 
     try {
       setStatusMessage(null);
-      if (openChat) {
-        await onLoadAndChat(modelId, quant, overrideOom);
-      } else {
-        const res = await onLoadModel(modelId, quant, overrideOom);
-        if (res === false) {
-          setStatusMessage({
-            type: 'error',
-            text: `Could not load ${modelName} (${quant}). Check free RAM or GGUF integrity.`,
-          });
-        } else {
-          setStatusMessage({
-            type: 'ok',
-            text: `${modelName} (${quant}) loaded into RAM and ready for offline chat.`,
-          });
-        }
+      const res = openChat
+        ? await onLoadAndChat(modelId, quant, overrideOom)
+        : await onLoadModel(modelId, quant, overrideOom);
+
+      if (!res.ok) {
+        setStatusMessage({
+          type: 'error',
+          text:
+            res.error ||
+            `Could not load ${modelName} (${quant}). Check free RAM or GGUF integrity.`,
+        });
+      } else if (!openChat) {
+        setStatusMessage({
+          type: 'ok',
+          text: `${modelName} (${quant}) loaded into RAM and ready for offline chat.`,
+        });
       }
     } catch (err) {
       setStatusMessage({
@@ -254,6 +264,14 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
     }
   };
 
+  const handleResetFilters = () => {
+    setSelectedTier('all');
+    if (searchText) {
+      setSearchText('');
+      onSearchModels('');
+    }
+  };
+
   const tierTabs: Array<{ id: 'all' | ModelTier; label: string }> = [
     { id: 'all', label: 'All Levels' },
     { id: 1, label: 'L1 · Edge (0.5–1.7B)' },
@@ -263,7 +281,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
   ];
 
   return (
-    <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 sm:px-8 py-5 sm:py-6 pb-safe bg-[#090A0F]">
+    <div className="flex-1 overflow-y-auto overflow-x-hidden smooth-scroll px-4 sm:px-8 py-5 sm:py-6 pb-safe">
       <div className="max-w-6xl mx-auto space-y-5 sm:space-y-6 min-w-0">
         {/* Header & Local GGUF Import */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -288,7 +306,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
             <button
               type="button"
               onClick={handleImportPicker}
-              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#12151E] hover:bg-[#171B26] border border-white/[0.1] text-sm font-medium text-white whitespace-nowrap transition-colors cursor-pointer"
+              className="tap-press min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl studio-surface-interactive text-sm font-medium text-white whitespace-nowrap cursor-pointer"
             >
               <FileUp className="w-4 h-4 text-cyan-400" />
               Import .gguf File
@@ -299,26 +317,26 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
         {/* Hardware Profiler Strip */}
         {hardware && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="rounded-2xl bg-[#12151E] border border-white/[0.08] p-3.5 sm:p-4 min-w-0">
+            <div className="rounded-2xl studio-surface p-3.5 sm:p-4 min-w-0">
               <div className="text-[11px] sm:text-xs text-slate-400">Available Free RAM</div>
               <div className="mt-1 font-mono text-sm sm:text-lg font-semibold text-white tabular-nums whitespace-nowrap">
                 {formatMbToGb(hardware.freeRamMb)} / {formatMbToGb(hardware.totalRamMb)}
               </div>
             </div>
-            <div className="rounded-2xl bg-[#12151E] border border-white/[0.08] p-3.5 sm:p-4 min-w-0">
+            <div className="rounded-2xl studio-surface p-3.5 sm:p-4 min-w-0">
               <div className="text-[11px] sm:text-xs text-slate-400">GPU Accelerator</div>
               <div className="mt-1 text-xs sm:text-sm font-semibold text-white truncate">
                 {hardware.gpuRenderer}
               </div>
             </div>
-            <div className="rounded-2xl bg-[#12151E] border border-white/[0.08] p-3.5 sm:p-4 min-w-0">
+            <div className="rounded-2xl studio-surface p-3.5 sm:p-4 min-w-0">
               <div className="text-[11px] sm:text-xs text-slate-400">Flash Storage Free</div>
               <div className="mt-1 font-mono text-base sm:text-lg font-semibold text-white tabular-nums">
                 {hardware.storageFreeGb} GB
               </div>
             </div>
-            <div className="rounded-2xl bg-[#12151E] border border-white/[0.08] p-3.5 sm:p-4 min-w-0">
-              <div className="text-[11px] sm:text-xs text-slate-400">Thermal & Architecture</div>
+            <div className="rounded-2xl studio-surface p-3.5 sm:p-4 min-w-0">
+              <div className="text-[11px] sm:text-xs text-slate-400">Thermal &amp; Architecture</div>
               <div className="mt-1 font-mono text-xs sm:text-sm font-semibold text-white tabular-nums truncate">
                 {hardware.batteryTempC}°C · {hardware.cpuArch}
               </div>
@@ -326,86 +344,98 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
           </div>
         )}
 
-        {statusMessage && (
-          <div
-            role="status"
-            className={`flex items-start justify-between gap-3 px-4 py-3 rounded-xl border text-xs animate-reply-enter ${
-              statusMessage.type === 'ok'
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
-                : 'bg-rose-500/10 border-rose-500/30 text-rose-200'
-            }`}
-          >
-            <span className="leading-relaxed">{statusMessage.text}</span>
-            <button
-              type="button"
-              onClick={() => setStatusMessage(null)}
-              aria-label="Dismiss notice"
-              className="min-h-[28px] min-w-[28px] flex items-center justify-center rounded-lg hover:bg-white/[0.08] shrink-0 cursor-pointer"
+        <AnimatePresence>
+          {statusMessage && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              role="status"
+              className={`flex items-start justify-between gap-3 px-4 py-3 rounded-xl border text-xs ${
+                statusMessage.type === 'ok'
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                  : 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+              }`}
             >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+              <span className="leading-relaxed break-words">{statusMessage.text}</span>
+              <button
+                type="button"
+                onClick={() => setStatusMessage(null)}
+                aria-label="Dismiss notice"
+                className="tap-press min-h-[28px] min-w-[28px] flex items-center justify-center rounded-lg hover:bg-white/[0.08] shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* OOM Safety Override Dialog */}
-        {oomPrompt && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="oom-dialog-title"
-            className="rounded-2xl bg-[#171B26] border border-rose-500/40 p-4 sm:p-5 space-y-3 animate-reply-enter"
-          >
-            <div className="flex items-start gap-3">
-              <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <h2 id="oom-dialog-title" className="font-display text-base font-semibold text-white">
-                  Memory Safety Guard: Risk of Android OOM Crash
-                </h2>
-                <p className="mt-1 text-xs text-slate-300 leading-relaxed">
-                  <strong>{oomPrompt.modelName}</strong> ({oomPrompt.quant}) estimates{' '}
-                  <span className="font-mono">{formatMbToGb(oomPrompt.estimatedMb)}</span> unified RAM,
-                  exceeding your current free RAM ({formatMbToGb(freeRamMb)}). Proceeding may trigger
-                  Android Low-Memory Killer eviction unless background apps are closed or KV-cache is
-                  lowered to Q4_0.
-                </p>
+        <AnimatePresence>
+          {oomPrompt && (
+            <motion.div
+              initial={{ opacity: 0, y: -8, scale: 0.99 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.99 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="oom-dialog-title"
+              className="rounded-2xl bg-[#161A26] border border-rose-500/40 shadow-2xl p-4 sm:p-5 space-y-3"
+            >
+              <div className="flex items-start gap-3">
+                <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <h2 id="oom-dialog-title" className="font-display text-base font-semibold text-white">
+                    Memory Safety Guard: Risk of Android OOM Crash
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-300 leading-relaxed">
+                    <strong>{oomPrompt.modelName}</strong> ({oomPrompt.quant}) estimates{' '}
+                    <span className="font-mono">{formatMbToGb(oomPrompt.estimatedMb)}</span> unified RAM,
+                    exceeding your current free RAM ({formatMbToGb(freeRamMb)}). Proceeding may trigger
+                    Android Low-Memory Killer eviction unless background apps are closed or KV-cache is
+                    lowered to Q4_0.
+                  </p>
+                </div>
               </div>
-            </div>
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setOomPrompt(null)}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-xs font-medium text-slate-200 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const p = oomPrompt;
-                  setOomPrompt(null);
-                  if (p.action === 'load') {
-                    void onLoadModel(p.modelId, p.quant, true);
-                  } else if (p.action === 'load_chat') {
-                    void onLoadAndChat(p.modelId, p.quant, true);
-                  } else {
-                    void onStartDownload(p.modelId, p.quant, true);
-                  }
-                }}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-semibold cursor-pointer"
-              >
-                Override Safety Lock & Proceed
-              </button>
-            </div>
-          </div>
-        )}
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOomPrompt(null)}
+                  className="tap-press min-h-[44px] px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] text-xs font-medium text-slate-200 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const p = oomPrompt;
+                    setOomPrompt(null);
+                    if (p.action === 'load') {
+                      void triggerLoad(p.modelId, p.modelName, p.quant, true, false);
+                    } else if (p.action === 'load_chat') {
+                      void triggerLoad(p.modelId, p.modelName, p.quant, true, true);
+                    } else {
+                      void onStartDownload(p.modelId, p.quant, true);
+                    }
+                  }}
+                  className="tap-press min-h-[44px] px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Override Safety Lock &amp; Proceed
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        {/* Downloaded on Device — Immediate Load & Chat Shelf */}
+        {/* Downloaded on Device — Single-Elevation Hairline Shelf */}
         {downloadedModels.length > 0 && (
           <section
             aria-label="Downloaded models on device"
-            className="rounded-2xl bg-[#12151E] border border-cyan-500/20 p-4 space-y-3"
+            className="rounded-2xl studio-surface border-cyan-500/20 overflow-hidden"
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.06] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <HardDrive className="w-4 h-4 text-cyan-400 shrink-0" />
                 <h2 className="font-display text-sm sm:text-base font-semibold text-white truncate">
@@ -417,7 +447,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
               </span>
             </div>
 
-            <div className="space-y-2.5">
+            <div className="divide-y divide-white/[0.06]">
               {downloadedModels.map((model) => {
                 const quant = resolvePreferredQuant(model, selectedQuants[model.id]);
                 const qObj = model.quants.find((q) => q.quant === quant) ?? model.quants[0];
@@ -429,10 +459,8 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                 return (
                   <div
                     key={`local-${model.id}`}
-                    className={`p-3 sm:p-3.5 rounded-xl border transition-colors ${
-                      isThisLoaded
-                        ? 'bg-emerald-500/[0.06] border-emerald-500/35'
-                        : 'bg-[#090A0F] border-white/[0.07]'
+                    className={`px-4 sm:px-5 py-3.5 transition-colors ${
+                      isThisLoaded ? 'bg-emerald-500/[0.045]' : ''
                     }`}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -442,13 +470,15 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                             {model.name}
                           </span>
                           {isThisLoaded && (
-                            <span className="text-[11px] font-mono font-semibold text-emerald-400 shrink-0">
-                              ACTIVE IN RAM
+                            <span className="text-xs font-medium text-emerald-400 shrink-0">
+                              · Active in RAM
                             </span>
                           )}
                         </div>
                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-mono text-slate-400 tabular-nums">
-                          <span>L{model.tier} · {model.parameters}</span>
+                          <span>
+                            L{model.tier} · {model.parameters}
+                          </span>
                           <span className="text-cyan-300">{quant}</span>
                           {qObj && <span>{qObj.sizeGb} GB</span>}
                           <span
@@ -456,8 +486,8 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                               safety.level === 'smooth'
                                 ? 'text-emerald-400'
                                 : safety.level === 'tight'
-                                ? 'text-amber-400'
-                                : 'text-rose-400'
+                                  ? 'text-amber-400'
+                                  : 'text-rose-400'
                             }
                           >
                             {safety.label}
@@ -467,7 +497,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                           <div className="pt-1.5 space-y-1">
                             <div className="h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
                               <div
-                                className="h-full bg-cyan-400 transition-all duration-200"
+                                className="relative h-full bg-cyan-400 rounded-full transition-all duration-200 progress-shimmer overflow-hidden"
                                 style={{ width: `${loadedModel.progressPct ?? 25}%` }}
                               />
                             </div>
@@ -484,8 +514,8 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                           <>
                             <button
                               type="button"
-                              onClick={() => void triggerLoad(model.id, model.name, quant, false, true)}
-                              className="min-h-[44px] px-3 sm:px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-[#05080D] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                              onClick={onOpenChat}
+                              className="tap-press min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#05080D] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <MessageSquare className="w-3.5 h-3.5" />
                               Open Chat
@@ -493,7 +523,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                             <button
                               type="button"
                               onClick={() => void onUnloadModel()}
-                              className="min-h-[44px] px-3 sm:px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-rose-500/15 border border-white/[0.08] hover:border-rose-500/30 text-slate-200 hover:text-rose-300 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                              className="tap-press min-h-[44px] px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-rose-500/15 border border-white/[0.08] hover:border-rose-500/35 text-slate-200 hover:text-rose-300 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <Power className="w-3.5 h-3.5" />
                               Unload
@@ -505,7 +535,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                               type="button"
                               disabled={isThisLoading}
                               onClick={() => void triggerLoad(model.id, model.name, quant, false, false)}
-                              className="min-h-[44px] px-3 sm:px-3.5 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.1] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                              className="tap-press min-h-[44px] px-3.5 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.13] border border-white/[0.09] text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                             >
                               <Cpu className="w-3.5 h-3.5 text-cyan-300" />
                               {isThisLoading ? 'Loading...' : 'Load Model'}
@@ -514,7 +544,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                               type="button"
                               disabled={isThisLoading}
                               onClick={() => void triggerLoad(model.id, model.name, quant, false, true)}
-                              className="min-h-[44px] px-3 sm:px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-[#05080D] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                              className="tap-press min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#05080D] text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                             >
                               <span>Load &amp; Chat</span>
                               <ArrowRight className="w-3.5 h-3.5" />
@@ -525,7 +555,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                           type="button"
                           onClick={() => void onDeleteModel(model.id)}
                           aria-label={`Delete downloaded ${model.name}`}
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white/[0.04] hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 transition-colors cursor-pointer"
+                          className="tap-press min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white/[0.04] hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -540,8 +570,8 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
 
         {/* Active & Recent Downloads Manager */}
         {activeDownloads.length > 0 && (
-          <section className="rounded-2xl bg-[#12151E] border border-white/[0.08] p-4 space-y-3">
-            <div className="flex items-center justify-between">
+          <section className="rounded-2xl studio-surface overflow-hidden">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.06] flex items-center justify-between">
               <h2 className="font-display text-sm font-semibold text-white">
                 Resumable Download Manager
               </h2>
@@ -549,7 +579,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                 {activeDownloads.length} transfers
               </span>
             </div>
-            <div className="space-y-2.5">
+            <div className="divide-y divide-white/[0.06]">
               {activeDownloads.map((dl) => {
                 const pct =
                   dl.totalBytes > 0
@@ -560,18 +590,16 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                   loadedModel?.status === 'loading' && loadedModel.modelId === dl.modelId;
 
                 return (
-                  <div
-                    key={dl.id}
-                    className="p-3 rounded-xl bg-[#090A0F] border border-white/[0.06] space-y-2"
-                  >
+                  <div key={dl.id} className="px-4 sm:px-5 py-3.5 space-y-2.5">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                       <div className="min-w-0">
                         <div className="text-sm font-medium text-white truncate">
                           {dl.modelName} · <span className="font-mono text-cyan-300">{dl.quant}</span>
                         </div>
-                        <div className="text-xs font-mono text-slate-400 tabular-nums break-words">
+                        <div className="text-xs font-mono text-slate-400 tabular-nums break-words mt-0.5">
                           {formatBytes(dl.bytesDownloaded)} / {formatBytes(dl.totalBytes)} ({pct}%)
-                          {dl.status === 'downloading' && ` · ${dl.speedMbps} MB/s · ETA ${formatEta(dl.etaSeconds)}`}
+                          {dl.status === 'downloading' &&
+                            ` · ${dl.speedMbps} MB/s · ETA ${formatEta(dl.etaSeconds)}`}
                           {dl.status === 'completed' && dl.sha256Verified && ' · SHA-256 Verified'}
                           {dl.error && ` · ${dl.error}`}
                         </div>
@@ -582,7 +610,7 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                             type="button"
                             onClick={() => void onControlDownload(dl.id, 'pause')}
                             aria-label={`Pause ${dl.modelName}`}
-                            className="min-h-[40px] px-3 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-xs text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                            className="tap-press min-h-[40px] px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-xs text-slate-200 inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Pause className="w-3.5 h-3.5" />
                             Pause
@@ -593,18 +621,18 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                             type="button"
                             onClick={() => void onControlDownload(dl.id, 'resume')}
                             aria-label={`Resume ${dl.modelName}`}
-                            className="min-h-[40px] px-3 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-xs text-cyan-300 inline-flex items-center gap-1 cursor-pointer"
+                            className="tap-press min-h-[40px] px-3 rounded-xl bg-cyan-500/18 hover:bg-cyan-500/28 text-xs text-cyan-300 inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Play className="w-3.5 h-3.5" />
                             Resume
                           </button>
                         )}
-                        {dl.status === 'completed' && (
-                          isDlLoaded ? (
+                        {dl.status === 'completed' &&
+                          (isDlLoaded ? (
                             <button
                               type="button"
-                              onClick={() => void triggerLoad(dl.modelId, dl.modelName, dl.quant, false, true)}
-                              className="min-h-[40px] px-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                              onClick={onOpenChat}
+                              className="tap-press min-h-[40px] px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <MessageSquare className="w-3.5 h-3.5" />
                               Loaded · Open Chat
@@ -614,8 +642,10 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                               <button
                                 type="button"
                                 disabled={isDlLoading}
-                                onClick={() => void triggerLoad(dl.modelId, dl.modelName, dl.quant, false, false)}
-                                className="min-h-[40px] px-3 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                                onClick={() =>
+                                  void triggerLoad(dl.modelId, dl.modelName, dl.quant, false, false)
+                                }
+                                className="tap-press min-h-[40px] px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                               >
                                 <Cpu className="w-3.5 h-3.5 text-cyan-300" />
                                 {isDlLoading ? 'Loading...' : 'Load Model'}
@@ -623,20 +653,21 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                               <button
                                 type="button"
                                 disabled={isDlLoading}
-                                onClick={() => void triggerLoad(dl.modelId, dl.modelName, dl.quant, false, true)}
-                                className="min-h-[40px] px-3 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-[#05080D] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                onClick={() =>
+                                  void triggerLoad(dl.modelId, dl.modelName, dl.quant, false, true)
+                                }
+                                className="tap-press min-h-[40px] px-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#05080D] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                               >
                                 Load &amp; Chat
                               </button>
                             </>
-                          )
-                        )}
+                          ))}
                         {dl.status !== 'completed' && (
                           <button
                             type="button"
                             onClick={() => void onControlDownload(dl.id, 'cancel')}
                             aria-label={`Cancel ${dl.modelName}`}
-                            className="min-h-[40px] px-2.5 rounded-lg bg-white/[0.05] hover:bg-rose-500/20 text-xs text-slate-400 hover:text-rose-300 cursor-pointer"
+                            className="tap-press min-h-[40px] px-2.5 rounded-xl bg-white/[0.05] hover:bg-rose-500/20 text-xs text-slate-400 hover:text-rose-300 cursor-pointer"
                           >
                             Cancel
                           </button>
@@ -645,12 +676,12 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                     </div>
                     <div className="h-1.5 w-full rounded-full bg-white/[0.07] overflow-hidden">
                       <div
-                        className={`h-full transition-all ${
+                        className={`relative h-full rounded-full transition-all duration-200 overflow-hidden ${
                           dl.status === 'failed'
                             ? 'bg-rose-500'
                             : dl.status === 'completed'
-                            ? 'bg-emerald-400'
-                            : 'bg-cyan-400'
+                              ? 'bg-emerald-400'
+                              : 'bg-cyan-400 progress-shimmer'
                         }`}
                         style={{ width: `${pct}%` }}
                       />
@@ -662,9 +693,9 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
           </section>
         )}
 
-        {/* Filter Bar & Hugging Face Search */}
+        {/* Filter Bar with Animated Sliding Pill & Hugging Face Search */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 min-w-0">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
             {tierTabs.map((tab) => {
               const active = selectedTier === tab.id;
               return (
@@ -672,13 +703,20 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                   key={String(tab.id)}
                   type="button"
                   onClick={() => setSelectedTier(tab.id)}
-                  className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  className={`tap-press relative min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'bg-cyan-500 text-[#05080D] font-semibold'
-                      : 'bg-[#12151E] text-slate-300 hover:text-white border border-white/[0.08]'
+                      ? 'text-[#05080D] font-semibold'
+                      : 'text-slate-300 hover:text-white bg-[#10131C] border border-white/[0.075]'
                   }`}
                 >
-                  {tab.label}
+                  {active && (
+                    <motion.span
+                      layoutId="hub-tier-pill"
+                      transition={{ type: 'spring', stiffness: 460, damping: 35 }}
+                      className="absolute inset-0 rounded-xl bg-cyan-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]"
+                    />
+                  )}
+                  <span className="relative z-10">{tab.label}</span>
                 </button>
               );
             })}
@@ -705,195 +743,220 @@ export const ModelHubView: React.FC<ModelHubViewProps> = ({
                   if (!e.target.value) onSearchModels('');
                 }}
                 placeholder="Search Hugging Face GGUF..."
-                className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-[#12151E] border border-white/[0.08] focus:border-cyan-500/60 focus:outline-none text-xs text-white placeholder:text-slate-500"
+                className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-[#10131C] border border-white/[0.08] focus:border-cyan-500/60 focus:outline-none text-xs text-white placeholder:text-slate-500 transition-colors"
               />
             </div>
             <button
               type="submit"
-              className="min-h-[44px] px-3.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] text-xs font-medium text-white whitespace-nowrap shrink-0 cursor-pointer"
+              className="tap-press min-h-[44px] px-3.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.13] text-xs font-medium text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
               Search HF
             </button>
           </form>
         </div>
 
-        {hfWarning && (
-          <div className="text-xs text-slate-400">
-            {hfSource === 'curated_offline' ? hfWarning : null}
-          </div>
+        {hfWarning && hfSource === 'curated_offline' && (
+          <div className="text-xs text-slate-400">{hfWarning}</div>
         )}
 
-        {/* Tiered Model Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredModels.map((model) => {
-            const activeQuantName = resolvePreferredQuant(model, selectedQuants[model.id]);
-            const quantObj =
-              model.quants.find((q) => q.quant === activeQuantName) ?? model.quants[0];
-            const safety = evaluateMemorySafety(
-              Math.round(quantObj.sizeBytes / (1024 * 1024)),
-              freeRamMb,
-              model.tier,
-              gpuSettings?.nCtx ?? 4096,
-              gpuSettings?.kvCacheType ?? 'Q8_0',
-              gpuSettings?.flashAttention ?? true
-            );
+        {/* Tiered Model Cards Grid or Clean Empty Filter State */}
+        {filteredModels.length === 0 ? (
+          <div className="rounded-2xl studio-surface p-8 text-center space-y-3">
+            <p className="text-sm font-medium text-white">No models match this filter</p>
+            <p className="text-xs text-slate-400">
+              Try switching to All Levels or clearing your Hugging Face search query.
+            </p>
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="tap-press min-h-[40px] px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#05080D] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reset Filters
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filteredModels.map((model) => {
+              const activeQuantName = resolvePreferredQuant(model, selectedQuants[model.id]);
+              const quantObj =
+                model.quants.find((q) => q.quant === activeQuantName) ?? model.quants[0];
+              const safety = evaluateMemorySafety(
+                Math.round(quantObj.sizeBytes / (1024 * 1024)),
+                freeRamMb,
+                model.tier,
+                gpuSettings?.nCtx ?? 4096,
+                gpuSettings?.kvCacheType ?? 'Q8_0',
+                gpuSettings?.flashAttention ?? true
+              );
 
-            const isLoaded = readyLoaded && loadedModel?.modelId === model.id;
-            const isLoading = loadedModel?.modelId === model.id && loadedModel.status === 'loading';
-            const dlTask = downloads.find(
-              (d) => d.modelId === model.id && d.quant === quantObj.quant && d.status === 'downloading'
-            );
+              const isLoaded = readyLoaded && loadedModel?.modelId === model.id;
+              const isLoading =
+                loadedModel?.modelId === model.id && loadedModel.status === 'loading';
+              const dlTask = downloads.find(
+                (d) =>
+                  d.modelId === model.id && d.quant === quantObj.quant && d.status === 'downloading'
+              );
 
-            return (
-              <article
-                key={model.id}
-                className="rounded-2xl bg-[#12151E] border border-white/[0.08] p-4 sm:p-5 flex flex-col justify-between gap-4 min-w-0"
-              >
-                <div className="space-y-3 min-w-0">
-                  <div className="flex items-center justify-between gap-2 text-xs text-slate-400 font-mono tabular-nums">
-                    <span className="truncate">
-                      {model.tierLabel} · {model.parameters} · {model.architecture}
-                    </span>
-                    {model.supportsReasoning && (
-                      <span className="text-cyan-300 font-sans font-medium shrink-0">Reasoning</span>
-                    )}
-                  </div>
-
-                  <div className="min-w-0">
-                    <h3 className="font-display text-lg font-semibold text-white truncate">
-                      {model.name}
-                    </h3>
-                    <div className="text-xs text-slate-500 font-mono truncate">{model.repoId}</div>
-                    <p className="mt-2 text-xs text-slate-300 leading-relaxed">{model.summary}</p>
-                  </div>
-
-                  {/* Quantization Selector & Real-Time Memory Safety Indicator */}
-                  <div className="pt-2 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <label htmlFor={`quant-${model.id}`} className="text-xs text-slate-400 shrink-0">
-                        Quant:
-                      </label>
-                      <select
-                        id={`quant-${model.id}`}
-                        value={quantObj.quant}
-                        onChange={(e) =>
-                          setSelectedQuants((prev) => ({ ...prev, [model.id]: e.target.value }))
-                        }
-                        className="min-h-[40px] max-w-full px-2.5 rounded-lg bg-[#090A0F] border border-white/[0.1] text-xs font-mono text-white"
-                      >
-                        {model.quants.map((q) => (
-                          <option key={q.id} value={q.quant}>
-                            {q.quant} ({q.sizeGb} GB)
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div
-                      className={`inline-flex items-center gap-1.5 text-xs font-medium ${
-                        safety.level === 'smooth'
-                          ? 'text-emerald-400'
-                          : safety.level === 'tight'
-                          ? 'text-amber-400'
-                          : 'text-rose-400'
-                      }`}
-                    >
-                      {safety.level === 'smooth' ? (
-                        <ShieldCheck className="w-4 h-4 shrink-0" />
-                      ) : safety.level === 'tight' ? (
-                        <AlertTriangle className="w-4 h-4 shrink-0" />
-                      ) : (
-                        <ShieldAlert className="w-4 h-4 shrink-0" />
+              return (
+                <article
+                  key={model.id}
+                  className="rounded-2xl studio-surface p-4 sm:p-5 flex flex-col justify-between gap-4 min-w-0 hover:border-white/[0.13] transition-colors"
+                >
+                  <div className="space-y-3 min-w-0">
+                    <div className="flex items-center justify-between gap-2 text-xs text-slate-400 font-mono tabular-nums">
+                      <span className="truncate">
+                        {model.tierLabel} · {model.parameters} · {model.architecture}
+                      </span>
+                      {model.supportsReasoning && (
+                        <span className="text-cyan-300 font-sans font-medium shrink-0">
+                          Reasoning
+                        </span>
                       )}
-                      <span>{safety.label}</span>
+                    </div>
+
+                    <div className="min-w-0">
+                      <h3 className="font-display text-lg font-semibold text-white truncate">
+                        {model.name}
+                      </h3>
+                      <div className="text-xs text-slate-500 font-mono truncate mt-0.5">
+                        {model.repoId}
+                      </div>
+                      <p className="mt-2 text-xs text-slate-300 leading-relaxed">{model.summary}</p>
+                    </div>
+
+                    {/* Quantization Selector & Real-Time Memory Safety Indicator */}
+                    <div className="pt-2.5 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <label htmlFor={`quant-${model.id}`} className="text-xs text-slate-400 shrink-0">
+                          Quant:
+                        </label>
+                        <select
+                          id={`quant-${model.id}`}
+                          value={quantObj.quant}
+                          onChange={(e) =>
+                            setSelectedQuants((prev) => ({ ...prev, [model.id]: e.target.value }))
+                          }
+                          className="min-h-[40px] max-w-full px-2.5 rounded-xl bg-[#07080D] border border-white/[0.1] text-xs font-mono text-white"
+                        >
+                          {model.quants.map((q) => (
+                            <option key={q.id} value={q.quant}>
+                              {q.quant} ({q.sizeGb} GB)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div
+                        className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+                          safety.level === 'smooth'
+                            ? 'text-emerald-400'
+                            : safety.level === 'tight'
+                              ? 'text-amber-400'
+                              : 'text-rose-400'
+                        }`}
+                      >
+                        {safety.level === 'smooth' ? (
+                          <ShieldCheck className="w-4 h-4 shrink-0" />
+                        ) : safety.level === 'tight' ? (
+                          <AlertTriangle className="w-4 h-4 shrink-0" />
+                        ) : (
+                          <ShieldAlert className="w-4 h-4 shrink-0" />
+                        )}
+                        <span>{safety.label}</span>
+                      </div>
+                    </div>
+
+                    <div className="text-[11px] font-mono text-slate-500 tabular-nums">
+                      Estimated unified RAM: {formatMbToGb(safety.estimatedTotalMb)} (incl.{' '}
+                      {safety.kvCacheMb} MB KV-cache)
                     </div>
                   </div>
 
-                  <div className="text-[11px] font-mono text-slate-500 tabular-nums">
-                    Estimated unified RAM: {formatMbToGb(safety.estimatedTotalMb)} (incl.{' '}
-                    {safety.kvCacheMb} MB KV-cache)
-                  </div>
-                </div>
-
-                {/* Card Actions */}
-                <div className="pt-3 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
-                  {model.isDownloaded ? (
-                    <>
-                      <div className="inline-flex items-center gap-1.5 text-xs text-emerald-400 font-medium">
-                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                        <span>{model.verifiedSha256 ? 'On Device (Verified)' : 'On Device'}</span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
+                  {/* Card Actions */}
+                  <div className="pt-3 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
+                    {model.isDownloaded ? (
+                      <>
+                        <div className="inline-flex items-center gap-1.5 text-xs text-emerald-400 font-medium">
+                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                          <span>{model.verifiedSha256 ? 'On Device (Verified)' : 'On Device'}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void onDeleteModel(model.id)}
+                            aria-label={`Delete local file for ${model.name}`}
+                            className="tap-press min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white/[0.04] hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                          {isLoaded ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => void onUnloadModel()}
+                                className="tap-press min-h-[44px] px-3.5 py-2 rounded-xl bg-emerald-500/14 border border-emerald-500/30 text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Zap className="w-3.5 h-3.5" />
+                                Loaded · Unload
+                              </button>
+                              <button
+                                type="button"
+                                onClick={onOpenChat}
+                                className="tap-press min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#05080D] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                Open Chat
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isLoading}
+                                onClick={() =>
+                                  void triggerLoad(model.id, model.name, quantObj.quant, false, false)
+                                }
+                                className="tap-press min-h-[44px] px-3.5 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Cpu className="w-3.5 h-3.5 text-cyan-300" />
+                                {isLoading ? 'Loading...' : 'Load Model'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isLoading}
+                                onClick={() =>
+                                  void triggerLoad(model.id, model.name, quantObj.quant, false, true)
+                                }
+                                className="tap-press min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#05080D] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                Load &amp; Chat
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-xs font-mono text-slate-400 tabular-nums">
+                          {quantObj.sizeGb} GB download
+                        </span>
                         <button
                           type="button"
-                          onClick={() => void onDeleteModel(model.id)}
-                          aria-label={`Delete local file for ${model.name}`}
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white/[0.04] hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 cursor-pointer"
+                          disabled={Boolean(dlTask)}
+                          onClick={() => void triggerDownload(model, quantObj.quant)}
+                          className="tap-press min-h-[44px] px-4 py-2 rounded-xl bg-white/[0.08] hover:bg-cyan-400 hover:text-[#05080D] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Download className="w-3.5 h-3.5" />
+                          {dlTask ? 'Downloading...' : 'Download GGUF'}
                         </button>
-                        {isLoaded ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => void onUnloadModel()}
-                              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <Zap className="w-3.5 h-3.5" />
-                              Loaded · Unload
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void triggerLoad(model.id, model.name, quantObj.quant, false, true)}
-                              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-[#05080D] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              Open Chat
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              disabled={isLoading}
-                              onClick={() => void triggerLoad(model.id, model.name, quantObj.quant, false, false)}
-                              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <Cpu className="w-3.5 h-3.5 text-cyan-300" />
-                              {isLoading ? 'Loading...' : 'Load Model'}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isLoading}
-                              onClick={() => void triggerLoad(model.id, model.name, quantObj.quant, false, true)}
-                              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-[#05080D] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              Load &amp; Chat
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <span className="text-xs font-mono text-slate-400 tabular-nums">
-                        {quantObj.sizeGb} GB download
-                      </span>
-                      <button
-                        type="button"
-                        disabled={Boolean(dlTask)}
-                        onClick={() => void triggerDownload(model, quantObj.quant)}
-                        className="min-h-[44px] px-4 py-2 rounded-xl bg-white/[0.08] hover:bg-cyan-500 hover:text-[#05080D] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        {dlTask ? 'Downloading...' : 'Download GGUF'}
-                      </button>
-                    </>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </div>
+                      </>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

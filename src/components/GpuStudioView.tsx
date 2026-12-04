@@ -71,15 +71,15 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
   ];
 
   return (
-    <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 sm:px-8 py-5 sm:py-6 pb-safe bg-[#090A0F]">
-      <div className="max-w-4xl mx-auto space-y-6 min-w-0">
+    <div className="flex-1 overflow-y-auto overflow-x-hidden smooth-scroll px-4 sm:px-8 py-5 sm:py-6 pb-safe">
+      <div className="max-w-4xl mx-auto space-y-5 sm:space-y-6 min-w-0">
         {/* Header + Auto-Optimize Switch */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="font-display text-2xl font-semibold text-white tracking-tight">
-              GPU & Thermal Performance Studio
+            <h1 className="font-display text-xl sm:text-2xl font-semibold text-white tracking-tight">
+              GPU &amp; Thermal Performance Studio
             </h1>
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="mt-1 text-xs sm:text-sm text-slate-400">
               Configure Vulkan/OpenCL layer offloading, KV-cache quantization, prime-core pinning, and thermal limits.
             </p>
           </div>
@@ -88,19 +88,19 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
             role="switch"
             aria-checked={settings.autoOptimize}
             onClick={handleToggleAuto}
-            className={`min-h-[44px] px-4 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+            className={`tap-press min-h-[44px] px-4 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
               settings.autoOptimize
-                ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300'
-                : 'bg-[#12151E] border-white/[0.1] text-slate-300 hover:text-white'
+                ? 'bg-cyan-500/18 border-cyan-500/40 text-cyan-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+                : 'studio-surface text-slate-300 hover:text-white'
             }`}
           >
-            <Zap className="w-4 h-4" />
-            Auto-Optimize for My Phone: {settings.autoOptimize ? 'ON' : 'OFF'}
+            <Zap className="w-4 h-4 text-cyan-400" />
+            Auto-Optimize for My Phone: {settings.autoOptimize ? 'On' : 'Off'}
           </button>
         </div>
 
         {/* Live Unified Memory Footprint Bar */}
-        <section className="rounded-2xl bg-[#12151E] border border-white/[0.08] p-5 space-y-3">
+        <section className="rounded-2xl studio-surface p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-sm font-semibold text-white">
               Estimated Unified RAM / VRAM Consumption
@@ -110,14 +110,14 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
             </span>
           </div>
 
-          <div className="h-3 w-full rounded-full bg-[#090A0F] border border-white/[0.06] overflow-hidden flex">
+          <div className="h-3 w-full rounded-full bg-[#07080D] border border-white/[0.07] overflow-hidden flex">
             <div
-              className="h-full bg-cyan-500"
+              className="h-full bg-cyan-400 transition-all duration-300"
               style={{ width: `${weightsPct}%` }}
               title={`Model Weights: ${estimate.weightsMb} MB`}
             />
             <div
-              className="h-full bg-emerald-400"
+              className="h-full bg-emerald-400 transition-all duration-300"
               style={{ width: `${kvPct}%` }}
               title={`KV Cache: ${estimate.kvCacheMb} MB`}
             />
@@ -125,14 +125,16 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
 
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs font-mono tabular-nums text-slate-400">
             <span>Weights: {formatMbToGb(estimate.weightsMb)}</span>
-            <span>KV Cache ({settings.kvCacheType}): {estimate.kvCacheMb} MB</span>
+            <span>
+              KV Cache ({settings.kvCacheType}): {estimate.kvCacheMb} MB
+            </span>
             <span>Compute Buffers: {estimate.runtimeOverheadMb} MB</span>
             <span>Current Free RAM: {formatMbToGb(freeRamMb)}</span>
           </div>
         </section>
 
         {/* Mobile GPU Backend Selector */}
-        <section className="rounded-2xl bg-[#12151E] border border-white/[0.08] p-5 space-y-4">
+        <section className="rounded-2xl studio-surface p-5 space-y-4">
           <h2 className="font-display text-sm font-semibold text-white">
             Compute Acceleration Backend
           </h2>
@@ -146,13 +148,14 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
                   onClick={() =>
                     update({
                       backend: b.id,
-                      nGpuLayers: b.id === 'cpu' ? 0 : Math.max(16, settings.nGpuLayers || totalLayers),
+                      nGpuLayers:
+                        b.id === 'cpu' ? 0 : Math.max(16, settings.nGpuLayers || totalLayers),
                     })
                   }
-                  className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                  className={`tap-press p-3.5 rounded-xl border text-left cursor-pointer ${
                     active
-                      ? 'bg-cyan-500/15 border-cyan-500/50 text-white'
-                      : 'bg-[#090A0F] border-white/[0.08] text-slate-300 hover:border-white/[0.16]'
+                      ? 'bg-cyan-500/14 border-cyan-500/45 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+                      : 'bg-[#0A0C12] border-white/[0.08] text-slate-300 hover:border-white/[0.15]'
                   }`}
                 >
                   <div className="text-sm font-semibold">{b.label}</div>
@@ -164,11 +167,11 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
 
           {/* n_gpu_layers Slider */}
           <div className="pt-2">
-            <div className="flex items-center justify-between text-xs mb-1.5">
-              <label htmlFor="ngl-slider" className="font-medium text-slate-200">
-                GPU Layer Offloading (n_gpu_layers / -ngl)
+            <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
+              <label htmlFor="ngl-slider" className="font-medium text-slate-200 min-w-0 truncate">
+                GPU Layer Offloading (-ngl)
               </label>
-              <span className="font-mono tabular-nums text-cyan-300">
+              <span className="font-mono tabular-nums text-cyan-300 whitespace-nowrap shrink-0">
                 {settings.backend === 'cpu'
                   ? '0 (CPU Only)'
                   : `${Math.min(totalLayers, settings.nGpuLayers)} / ${totalLayers} layers`}
@@ -189,12 +192,12 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
         </section>
 
         {/* Memory & KV-Cache Optimizations */}
-        <section className="rounded-2xl bg-[#12151E] border border-white/[0.08] p-5 space-y-5">
+        <section className="rounded-2xl studio-surface p-5 space-y-5">
           <h2 className="font-display text-sm font-semibold text-white">
-            Memory & Speed Optimizations
+            Memory &amp; Speed Optimizations
           </h2>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <button
               type="button"
               role="switch"
@@ -203,21 +206,22 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
                 const nextFlash = !settings.flashAttention;
                 update({
                   flashAttention: nextFlash,
-                  kvCacheType: !nextFlash && settings.kvCacheType !== 'FP16' ? 'FP16' : settings.kvCacheType,
+                  kvCacheType:
+                    !nextFlash && settings.kvCacheType !== 'FP16' ? 'FP16' : settings.kvCacheType,
                 });
               }}
-              className="p-3.5 rounded-xl bg-[#090A0F] border border-white/[0.08] flex items-center justify-between gap-3 text-left cursor-pointer"
+              className="tap-press p-3.5 rounded-xl bg-[#0A0C12] hover:bg-[#0F121B] border border-white/[0.08] flex items-center justify-between gap-3 text-left cursor-pointer"
             >
               <div>
                 <div className="text-sm font-medium text-white">Flash Attention</div>
-                <div className="text-xs text-slate-400">Reduces memory bandwidth & boosts decode</div>
+                <div className="text-xs text-slate-400">Reduces memory bandwidth &amp; boosts decode</div>
               </div>
               <span
                 className={`text-xs font-mono font-semibold ${
                   settings.flashAttention ? 'text-emerald-400' : 'text-slate-500'
                 }`}
               >
-                {settings.flashAttention ? 'ON' : 'OFF'}
+                {settings.flashAttention ? 'On' : 'Off'}
               </span>
             </button>
 
@@ -226,7 +230,7 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
               role="switch"
               aria-checked={settings.useMmap}
               onClick={() => update({ useMmap: !settings.useMmap })}
-              className="p-3.5 rounded-xl bg-[#090A0F] border border-white/[0.08] flex items-center justify-between gap-3 text-left cursor-pointer"
+              className="tap-press p-3.5 rounded-xl bg-[#0A0C12] hover:bg-[#0F121B] border border-white/[0.08] flex items-center justify-between gap-3 text-left cursor-pointer"
             >
               <div>
                 <div className="text-sm font-medium text-white">mmap Direct Flash Loading</div>
@@ -237,7 +241,7 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
                   settings.useMmap ? 'text-emerald-400' : 'text-slate-500'
                 }`}
               >
-                {settings.useMmap ? 'ON' : 'OFF'}
+                {settings.useMmap ? 'On' : 'Off'}
               </span>
             </button>
 
@@ -246,7 +250,7 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
               role="switch"
               aria-checked={settings.useMlock}
               onClick={() => update({ useMlock: !settings.useMlock })}
-              className="p-3.5 rounded-xl bg-[#090A0F] border border-white/[0.08] flex items-center justify-between gap-3 text-left cursor-pointer"
+              className="tap-press p-3.5 rounded-xl bg-[#0A0C12] hover:bg-[#0F121B] border border-white/[0.08] flex items-center justify-between gap-3 text-left cursor-pointer"
             >
               <div>
                 <div className="text-sm font-medium text-white">mlock Pin Weights</div>
@@ -257,7 +261,7 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
                   settings.useMlock ? 'text-cyan-300' : 'text-slate-500'
                 }`}
               >
-                {settings.useMlock ? 'ON' : 'OFF'}
+                {settings.useMlock ? 'On' : 'Off'}
               </span>
             </button>
 
@@ -275,7 +279,7 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
                     flashAttention: nextKv !== 'FP16' ? true : settings.flashAttention,
                   });
                 }}
-                className="w-full min-h-[44px] px-3 rounded-xl bg-[#090A0F] border border-white/[0.08] text-xs font-mono text-white"
+                className="w-full min-h-[44px] px-3 rounded-xl bg-[#0A0C12] border border-white/[0.08] text-xs font-mono text-white"
               >
                 {kvTypes.map((kv) => (
                   <option key={kv.id} value={kv.id}>
@@ -287,7 +291,7 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
           </div>
 
           {/* Prime Core Thread Pinning, Batch, Context */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-white/[0.06]">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-white/[0.06]">
             <div>
               <div className="flex justify-between text-xs mb-1">
                 <label htmlFor="threads-slider" className="text-slate-300 font-medium">
@@ -315,7 +319,7 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
                 id="nbatch-select"
                 value={settings.nBatch}
                 onChange={(e) => update({ nBatch: Number(e.target.value) })}
-                className="w-full min-h-[40px] px-3 rounded-xl bg-[#090A0F] border border-white/[0.08] text-xs font-mono text-white"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[#0A0C12] border border-white/[0.08] text-xs font-mono text-white"
               >
                 <option value={128}>128 (Low Thermal)</option>
                 <option value={256}>256 (Mobile Balanced)</option>
@@ -333,7 +337,7 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
                 id="nctx-select"
                 value={settings.nCtx}
                 onChange={(e) => update({ nCtx: Number(e.target.value) })}
-                className="w-full min-h-[40px] px-3 rounded-xl bg-[#090A0F] border border-white/[0.08] text-xs font-mono text-white"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[#0A0C12] border border-white/[0.08] text-xs font-mono text-white"
               >
                 <option value={2048}>2,048 tokens</option>
                 <option value={4096}>4,096 tokens</option>
@@ -346,7 +350,7 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
         </section>
 
         {/* Thermal Throttling Guard */}
-        <section className="rounded-2xl bg-[#12151E] border border-white/[0.08] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <section className="rounded-2xl studio-surface p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <Flame className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
             <div>
@@ -381,10 +385,10 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
               role="switch"
               aria-checked={settings.thermalGuardEnabled}
               onClick={() => update({ thermalGuardEnabled: !settings.thermalGuardEnabled })}
-              className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+              className={`tap-press min-h-[42px] px-3.5 rounded-xl border text-xs font-semibold cursor-pointer ${
                 settings.thermalGuardEnabled
-                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
-                  : 'bg-[#090A0F] border-white/[0.08] text-slate-400'
+                  ? 'bg-emerald-500/14 border-emerald-500/30 text-emerald-300'
+                  : 'bg-[#0A0C12] border-white/[0.08] text-slate-400'
               }`}
             >
               {settings.thermalGuardEnabled ? 'Guard Active' : 'Disabled'}
@@ -392,14 +396,14 @@ export const GpuStudioView: React.FC<GpuStudioViewProps> = ({
           </div>
         </section>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500">
           <span className="inline-flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>Settings persist automatically to local SQLite3 storage.</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <Cpu className="w-4 h-4 text-slate-500 shrink-0" />
-            <span>Changes take effect immediately on active & subsequent model loads.</span>
+            <span>Changes take effect immediately on active &amp; subsequent model loads.</span>
           </span>
         </div>
       </div>
