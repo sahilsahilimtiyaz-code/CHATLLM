@@ -9,6 +9,7 @@ import {
   Palette,
   Pin,
   Search,
+  Settings,
   Smartphone,
   Trash2,
   X,
@@ -80,6 +81,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'personas', label: 'System Personas', icon: <Bot className="w-4 h-4" /> },
     { id: 'benchmarks', label: 'Benchmarks', icon: <Activity className="w-4 h-4" /> },
     { id: 'android', label: 'Android & APK', icon: <Smartphone className="w-4 h-4" /> },
+    { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
   ];
 
   const usedRamPct = hardware

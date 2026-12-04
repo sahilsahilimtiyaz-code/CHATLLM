@@ -34,6 +34,7 @@ import { GpuStudioView } from './components/GpuStudioView';
 import { PersonasView } from './components/PersonasView';
 import { BenchmarksView } from './components/BenchmarksView';
 import { AndroidExportView } from './components/AndroidExportView';
+import { SettingsView } from './components/SettingsView';
 import { ThemePickerModal } from './components/ThemePickerModal';
 import {
   applyThemeToDocument,
@@ -970,6 +971,29 @@ export default function App() {
                       await refreshModelsAndHardware();
                       showToast(`Switched profile to ${profile.deviceModel}`, 'success');
                     }}
+                  />
+                </motion.div>
+              )}
+
+              {activeView === 'settings' && (
+                <motion.div
+                  key="settings"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                  className="flex-1 flex min-h-0 min-w-0"
+                >
+                  <SettingsView
+                    themePref={themePref}
+                    activeThemeName={resolvedTheme.name}
+                    hardware={hardware}
+                    gpuSettings={gpuSettings}
+                    downloadedCount={downloadedModels.length}
+                    onChangeTheme={setThemePref}
+                    onOpenThemePicker={() => setThemePickerOpen(true)}
+                    onNavigate={(view) => setActiveView(view)}
+                    onNotify={showToast}
                   />
                 </motion.div>
               )}

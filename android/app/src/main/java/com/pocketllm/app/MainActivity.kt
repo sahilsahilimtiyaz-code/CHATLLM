@@ -124,6 +124,26 @@ class MainActivity : ComponentActivity() {
                 ): WebResourceResponse? {
                     return assetLoader.shouldInterceptRequest(request.url)
                 }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): Boolean {
+                    val uri = request.url ?: return false
+                    val host = uri.host?.lowercase(Locale.US).orEmpty()
+                    val isInternal = host == "appassets.androidplatform.net" ||
+                        host == "127.0.0.1" ||
+                        host == "localhost"
+                    if (!isInternal && (uri.scheme == "https" || uri.scheme == "http")) {
+                        return try {
+                            startActivity(Intent(Intent.ACTION_VIEW, uri))
+                            true
+                        } catch (_: Exception) {
+                            false
+                        }
+                    }
+                    return false
+                }
             }
         }
 

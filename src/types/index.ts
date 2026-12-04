@@ -8,7 +8,14 @@ export type MemorySafetyLevel = 'smooth' | 'tight' | 'oom_risk';
 
 export type SamplingPresetKey = 'fast' | 'balanced' | 'deep_think' | 'coder';
 
-export type ActiveView = 'chat' | 'models' | 'gpu' | 'personas' | 'benchmarks' | 'android';
+export type ActiveView =
+  | 'chat'
+  | 'models'
+  | 'gpu'
+  | 'personas'
+  | 'benchmarks'
+  | 'android'
+  | 'settings';
 
 export interface HardwareProfile {
   platform: 'android' | 'linux' | 'darwin' | 'win32' | 'web';
