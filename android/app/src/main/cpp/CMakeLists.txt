@@ -33,8 +33,7 @@ if(EXISTS "${LLAMA_CPP_DIR}/CMakeLists.txt")
     endif()
 
     if(ANDROID_ABI STREQUAL "arm64-v8a")
-        set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod+fp16" CACHE STRING "" FORCE)
-        add_compile_options(-march=armv8.2-a+dotprod+fp16)
+        add_compile_options(-O3)
     endif()
 
     add_subdirectory("${LLAMA_CPP_DIR}" llama_cpp_build)

@@ -267,7 +267,7 @@ object GgufCatalog {
         return JSONArray(raw)
     }
 
-    private fun resolveFirstGgufFile(repoId: String, fallbackName: string): String {
+    private fun resolveFirstGgufFile(repoId: String, fallbackName: String): String {
         return try {
             val conn = (URL("https://huggingface.co/api/models/$repoId").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 2000
