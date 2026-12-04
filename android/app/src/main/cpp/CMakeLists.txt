@@ -14,23 +14,26 @@ if(EXISTS "${LLAMA_CPP_DIR}/CMakeLists.txt")
     set(LLAMA_CURL OFF CACHE BOOL "" FORCE)
     set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
     set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+    set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 
-    # Enable Vulkan GPU acceleration if glslc shader compiler is available in NDK
+    # Enable Vulkan GPU acceleration only when glslc, Vulkan-Hpp (<vulkan/vulkan.hpp>), and API >= 29 are available
     find_program(GLSLC_EXECUTABLE glslc HINTS
         "${ANDROID_NDK}/shader-tools/linux-x86_64"
         "${ANDROID_NDK}/shader-tools/darwin-x86_64"
         "${ANDROID_NDK}/shader-tools/windows-x86_64"
     )
-    if(GLSLC_EXECUTABLE)
+    find_path(VULKAN_HPP_INCLUDE_DIR vulkan/vulkan.hpp)
+    if(GLSLC_EXECUTABLE AND VULKAN_HPP_INCLUDE_DIR AND ANDROID_PLATFORM_LEVEL GREATER_EQUAL 29)
         message(STATUS "PocketLLM: Enabling GGML_VULKAN with ${GLSLC_EXECUTABLE}")
         set(GGML_VULKAN ON CACHE BOOL "" FORCE)
         set(Vulkan_GLSLC_EXECUTABLE "${GLSLC_EXECUTABLE}" CACHE FILEPATH "" FORCE)
     else()
-        message(STATUS "PocketLLM: glslc not found, building ARM64 CPU/NEON backend")
+        message(STATUS "PocketLLM: Building optimized ARM64 NEON/dotprod/fp16 & x86_64 CPU backend (GGML_VULKAN=OFF)")
         set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
     endif()
 
-    if(${ANDROID_ABI} STREQUAL "arm64-v8a")
+    if(ANDROID_ABI STREQUAL "arm64-v8a")
+        set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod+fp16" CACHE STRING "" FORCE)
         add_compile_options(-march=armv8.2-a+dotprod+fp16)
     endif()
 

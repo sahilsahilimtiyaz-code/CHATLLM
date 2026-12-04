@@ -12,7 +12,24 @@ import { GGUFModelManager } from './server/inference';
 
 dotenv.config();
 
-const PORT = Number(process.env.PORT || 3000);
+function resolveServerPort(): number {
+  const portFlagIdx = process.argv.indexOf('--port');
+  if (portFlagIdx !== -1 && process.argv[portFlagIdx + 1]) {
+    const cliPort = Number(process.argv[portFlagIdx + 1]);
+    if (Number.isFinite(cliPort) && cliPort > 0) return cliPort;
+  }
+  if (process.env.DEFAULT_APP_PORT) {
+    const defaultPort = Number(process.env.DEFAULT_APP_PORT);
+    if (Number.isFinite(defaultPort) && defaultPort > 0) return defaultPort;
+  }
+  if (process.env.PORT && process.env.PORT !== process.env.NGINX_PORT) {
+    const envPort = Number(process.env.PORT);
+    if (Number.isFinite(envPort) && envPort > 0) return envPort;
+  }
+  return 3000;
+}
+
+const PORT = resolveServerPort();
 const DB_PATH = process.env.POCKETLLM_DB_PATH || './data/pocketllm.db';
 const MODELS_DIR = process.env.POCKETLLM_MODELS_DIR || './data/models';
 
@@ -477,17 +494,25 @@ async function startServer() {
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`PocketLLM server listening on http://0.0.0.0:${PORT}`);
+    });
   } else {
-    const vite = await createViteServer({
+    const vitePromise = createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
-    app.use(vite.middlewares);
-  }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`PocketLLM server listening on http://0.0.0.0:${PORT}`);
-  });
+    app.use((req, res, next) => {
+      vitePromise
+        .then((vite) => vite.middlewares(req, res, next))
+        .catch(next);
+    });
+
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`PocketLLM server listening on http://0.0.0.0:${PORT}`);
+    });
+  }
 }
 
 startServer();
