@@ -171,24 +171,32 @@ class AndroidHardwareBridge(
 
     @JavascriptInterface
     fun stopDownloadForegroundService() {
-        val intent = Intent(context, DownloadForegroundService::class.java).apply {
-            action = DownloadForegroundService.ACTION_STOP
+        try {
+            context.stopService(Intent(context, DownloadForegroundService::class.java))
+        } catch (_: Exception) {
+            // Service may already be stopped or never started
         }
-        context.startService(intent)
     }
 
+    @Synchronized
     @JavascriptInterface
     fun requestWakeLock(acquire: Boolean) {
-        if (acquire) {
-            if (wakeLock == null) {
-                val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PocketLLM::InferenceWakeLock")
+        try {
+            if (acquire) {
+                if (wakeLock == null) {
+                    val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+                    wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PocketLLM::InferenceWakeLock").apply {
+                        setReferenceCounted(false)
+                    }
+                }
+                if (wakeLock?.isHeld == false) {
+                    wakeLock?.acquire(15 * 60 * 1000L)
+                }
+            } else if (wakeLock?.isHeld == true) {
+                wakeLock?.release()
             }
-            if (wakeLock?.isHeld == false) {
-                wakeLock?.acquire(15 * 60 * 1000L)
-            }
-        } else if (wakeLock?.isHeld == true) {
-            wakeLock?.release()
+        } catch (_: Exception) {
+            // Ignore spurious wakelock state errors
         }
     }
 

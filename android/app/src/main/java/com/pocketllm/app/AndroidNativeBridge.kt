@@ -815,6 +815,8 @@ class AndroidNativeBridge(
                 var lastGenCount = 0
                 val estPromptTokens = max(8, formattedPrompt.length / 4)
                 val streamStartMs = System.currentTimeMillis()
+                var lastTempSampleMs = 0L
+                var cachedTempC = hw.optDouble("batteryTempC", 36.0)
 
                 val promptTokensActual = LlamaNative.nativeGenerateStream(
                     prompt = formattedPrompt,
@@ -839,8 +841,12 @@ class AndroidNativeBridge(
                             lastTtftMs = ttftMs
                             lastGenCount = tokensGenerated
 
-                            val currentHw = getHardwareJson()
-                            val tempC = currentHw.optDouble("batteryTempC", 36.0)
+                            val nowMs = System.currentTimeMillis()
+                            if (nowMs - lastTempSampleMs >= 500L) {
+                                lastTempSampleMs = nowMs
+                                cachedTempC = getHardwareJson().optDouble("batteryTempC", cachedTempC)
+                            }
+                            val tempC = cachedTempC
                             val evt = JSONObject().apply {
                                 put("requestId", requestId)
                                 put("token", piece)
